@@ -114,6 +114,60 @@ export const melodies = {
       [43, [62, null, 62, null, 60, null, null, null]],
     ],
   },
+  mozartAdagio: {
+    title: '莫扎特 G 大调小提琴协奏曲',
+    description: 'K. 216 · 第二乐章 Adagio，开头简编',
+    stepBeats: 0.5,
+    dynamics: 0.85,
+    bars: [
+      [50, [66, 69, 74, 78, 76, 74, null, 73]],
+      [45, [71, 69, null, 69, 71, 67, 66, 74]],
+      [45, [71, 71, 69, 69, 68, null, 67, null]],
+      [50, [66, null, null, null, 74, 78, 76, 74]],
+    ],
+  },
+  blueDanube: {
+    title: '约翰·施特劳斯《蓝色多瑙河》',
+    description: 'Op. 314 · 第一圆舞曲主题，舒缓三拍子',
+    stepBeats: 0.5,
+    dynamics: 0.83,
+    bars: [
+      [50, [62, null, 66, null, 69, null]],
+      [50, [69, null, null, null, [78, 81], null]],
+      [50, [[78, 81], null, null, null, [74, 78], null]],
+      [50, [[74, 78], null, null, null, 62, null]],
+      [45, [62, null, 66, null, 69, null]],
+      [45, [69, null, null, null, [79, 81], null]],
+      [45, [[79, 81], null, null, null, [73, 79], null]],
+      [45, [[73, 79], null, null, null, 61, null]],
+    ],
+  },
+  traumerei: {
+    title: '舒曼《梦幻曲》',
+    description: '《童年情景》Op. 15 No. 7 · 开头乐句',
+    stepBeats: 0.5,
+    dynamics: 0.82,
+    bars: [
+      [53, [65, null, null, null, null, 64, 65, 69]],
+      [57, [72, 77, 77, null, null, null, 76, 74]],
+      [58, [72, 77, 67, 69, 70, 74, 65, 67]],
+      [48, [69, 72, 67, null, null, null, 60, null]],
+    ],
+  },
+  gymnopedie: {
+    title: '萨蒂《第一号吉诺佩迪》',
+    description: 'Gymnopédie No. 1 · 第一段主题',
+    stepBeats: 0.5,
+    dynamics: 0.79,
+    bars: [
+      [55, [null, null, 78, null, 81, null]],
+      [50, [79, null, 78, null, 73, null]],
+      [55, [71, null, 73, null, 74, null]],
+      [50, [69, null, null, null, null, null]],
+      [55, [66, null, null, null, null, null]],
+      [50, [null, null, null, null, null, null]],
+    ],
+  },
 }
 
 export function lowestLeadNote(key, interval) {
@@ -133,13 +187,14 @@ export function melodyStep(key, interval, step) {
   const offsets = voicings[interval]
   const pitch = phrase[position]
   const notes = []
+  const dynamics = piece.dynamics ?? 1
   if (piece.followsVoicing) {
     notes.push({ part: 'lead', midi: root + offsets[pitch], span: piece.stepBeats, duration: 0.38, velocity: position % 2 ? 0.41 : 0.55 })
   } else if (pitch !== null) {
     const nextOnset = phrase.findIndex((note, index) => index > position && note !== null)
     const steps = (nextOnset === -1 ? length : nextOnset) - position
     const pitches = Array.isArray(pitch) ? pitch : [pitch]
-    const velocity = (piece.stepBeats < 0.5 ? 0.31 : 0.48) / pitches.length
+    const velocity = dynamics * (piece.stepBeats < 0.5 ? 0.31 : 0.48) / pitches.length
     for (const midi of pitches) {
       notes.push({ part: 'lead', midi, span: piece.stepBeats * steps, duration: piece.stepBeats * steps * 0.78, velocity })
     }
@@ -147,7 +202,7 @@ export function melodyStep(key, interval, step) {
   if (position === 0 || position === midpoint) {
     const shift = position === 0 ? 0 : offsets[1]
     const span = piece.stepBeats * (position === 0 ? midpoint : length - midpoint)
-    notes.push({ part: 'bass', midi: root + shift - 12, span, duration: 1.6, velocity: piece.followsVoicing ? 0.26 : 0.20 })
+    notes.push({ part: 'bass', midi: root + shift - 12, span, duration: 1.6, velocity: piece.followsVoicing ? 0.26 : 0.20 * dynamics })
   }
   return { beats: piece.stepBeats, notes }
 }

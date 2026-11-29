@@ -1,5 +1,5 @@
 import { lowestLeadNote, melodyStep } from './melodies.js'
-import { instrumentList } from './model.js'
+import { instrumentList, instrumentVolume } from './model.js'
 import { decodeSamples, sampleVoices } from './samples.js'
 
 // Digital gain ceilings. Physical volume depends on the listening device.
@@ -7,6 +7,7 @@ const MUSIC_LIMIT = 0.095
 const TONE_LIMIT = 0.016
 const FADE_IN = 0.22
 const FADE_OUT = 0.085
+const MIX_FADE = 0.08
 const LOOKAHEAD = 0.085
 const SCHEDULE_LEAD = 0.012
 const NOTE_OVERLAP = { lead: 0.024, bass: 0.014 }
@@ -79,17 +80,45 @@ export class SoundEngine {
       this.lowestLead = lowestLeadNote(config.melody, config.interval)
     }
     this.musicConfig = config
-    if (this.musicOut) this.ramp(this.musicOut.gain, muted ? 0 : MUSIC_LIMIT * config.volume / 100, FADE_IN)
+    const gain = muted ? 0 : MUSIC_LIMIT * config.volume / 100
+    if (this.musicOut && gain !== this.musicGain) {
+      this.ramp(this.musicOut.gain, gain, FADE_IN)
+      this.musicGain = gain
+    }
     if (melodyChanged) {
       const wasPlaying = Boolean(this.musicRun)
       this.pauseMusic()
       this.musicStep = 0
       if (wasPlaying) this.startMusicRun()
-    } else if (this.musicRun && previous.bpm !== config.bpm) {
+    } else if (this.musicRun) {
       const run = this.musicRun
-      const anchor = Math.max(this.context.currentTime, run.lastOnset)
-      const remaining = (run.next - anchor) * previous.bpm / config.bpm
-      run.next = anchor + Math.max(SCHEDULE_LEAD, remaining)
+      if (previous.bpm !== config.bpm) {
+        const anchor = Math.max(this.context.currentTime, run.lastOnset)
+        const remaining = (run.next - anchor) * previous.bpm / config.bpm
+        run.next = anchor + Math.max(SCHEDULE_LEAD, remaining)
+      }
+      if (previous.instrument !== config.instrument || previous.instrumentVolumes !== config.instrumentVolumes) {
+        this.configureLayers(run, config)
+      }
+    }
+  }
+
+  configureLayers(run, config, initial = false) {
+    const selected = instrumentList(config.instrument)
+    for (const instrument of new Set([...run.layers.keys(), ...selected])) {
+      const target = selected.includes(instrument) ? instrumentVolume(config, instrument) / 100 / selected.length : 0
+      let layer = run.layers.get(instrument)
+      if (!layer) {
+        const node = this.context.createGain()
+        node.gain.value = initial ? target : 0
+        node.connect(run.bus)
+        layer = { node, target: node.gain.value }
+        run.layers.set(instrument, layer)
+      }
+      if (target !== layer.target) {
+        this.ramp(layer.node.gain, target, MIX_FADE)
+        layer.target = target
+      }
     }
   }
 
@@ -113,8 +142,10 @@ export class SoundEngine {
       next: this.context.currentTime + 0.025,
       lastOnset: -Infinity,
       voices: new Map(),
+      layers: new Map(),
     }
     this.musicRun = run
+    this.configureLayers(run, this.musicConfig, true)
     const schedule = () => {
       const now = this.context.currentTime
       const current = this.musicConfig
@@ -134,7 +165,8 @@ export class SoundEngine {
             // Shift the whole part together so octave changes never flatten the original contour.
             const register = isSampled && this.lowestLead < sampleVoices[instrument].lowestMidi ? 12 : 0
             for (const voice of run.voices.get(key) ?? []) this.releaseVoice(voice, run.next, overlap)
-            run.voices.set(key, chord.map(note => this.note(run.bus, instrument, note, run.next, beat, register, selected.length)))
+            const layer = run.layers.get(instrument).node
+            run.voices.set(key, chord.map(note => this.note(layer, instrument, note, run.next, beat, register)))
           }
         }
         run.lastOnset = run.next
@@ -146,7 +178,7 @@ export class SoundEngine {
     run.timer = window.setInterval(schedule, 22)
   }
 
-  note(bus, instrument, note, time, beat, register, layers) {
+  note(bus, instrument, note, time, beat, register) {
     const context = this.context
     const samples = this.sampleBuffers?.[instrument]
     const shape = samples ? sampleVoices[instrument] : spectra[instrument]
@@ -156,7 +188,7 @@ export class SoundEngine {
     const duration = Math.min(span, note.duration * beat * (legato ? 1.16 : 1))
     const attack = Math.min(shape.attack, duration * 0.65)
     const end = time + Math.min(duration + shape.tail, span + NOTE_OVERLAP[note.part])
-    const velocity = note.velocity / layers
+    const velocity = note.velocity
     const envelope = context.createGain()
     let source
 

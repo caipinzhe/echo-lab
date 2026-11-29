@@ -160,6 +160,16 @@ h1 { font-size: clamp(30px, 3vw, 44px); line-height: 1.28; letter-spacing: -0.03
 .music-ranges, .music-options { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 17px; }
 .music-options { margin-top: 12px; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); }
 .music-harmony { display: grid; gap: 12px; }
+.track-mixer { margin-top: 15px; }
+.instrument-faders {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 17px;
+  padding: 9px 11px 4px;
+  border: 1px solid #e2ebe5;
+  border-radius: 8px;
+  background: #f6f9f7;
+}
 .range-control, .select-control { display: block; min-width: 0; }
 .range-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 14px; font-weight: 650; }
 .range-top output { color: var(--teal-dark); font: 650 13px/1 var(--mono); white-space: nowrap; padding: 5px 6px; border-radius: 4px; background: #eef6f1; }
@@ -196,6 +206,7 @@ h1 { font-size: clamp(30px, 3vw, 44px); line-height: 1.28; letter-spacing: -0.03
 
 .experiment-panel, .records-panel { margin-top: 18px; }
 .setup { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px; align-items: start; padding: 14px; border: 1px solid #e2ebe5; border-radius: 9px; background: #f6f9f7; }
+.volume-setup { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .instrument-setup { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .instrument-setup .option-control { grid-column: 1 / -1; }
 .instrument-setup .instrument-options { grid-template-columns: repeat(8, minmax(0, 1fr)); }
@@ -298,6 +309,8 @@ tr:last-child td, tr:last-child th { border-bottom: 0; }
   .music-monitor, .tone-monitor { height: 117px; }
   .waveform { height: 59px; }
   .setup { gap: 8px; padding: 10px; }
+  .volume-setup { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .instrument-faders { gap: 6px 10px; }
   .instrument-setup .instrument-options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .setup .select-control > span, .setup .baseline-readout > span, .setup .range-top { font-size: 13px; }
   .setup .range-top { flex-wrap: wrap; }
@@ -311,6 +324,6 @@ tr:last-child td, tr:last-child th { border-bottom: 0; }
   .sidebar nav a { padding: 0 5px; }
   .music-options { grid-template-columns: minmax(0, 1fr); }
   .setup { grid-template-columns: 1fr 1fr; }
-  .setup > :last-child { grid-column: 1 / -1; }
+  .setup:not(.volume-setup) > :last-child { grid-column: 1 / -1; }
   .score-card { padding: 9px; }
 }

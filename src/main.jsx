@@ -8,9 +8,10 @@ import {
 import { SoundEngine } from './audio'
 import { melodies } from './melodies'
 import {
-  accompanimentNotes, defaultMusic, defaultTone, factorOptions, factors, formatFactor, instruments,
-  instrumentList, intervalNotes, intervals, loadRecords, melodyOptions, metrics, recordsToCsv,
-  sameFactor, storageKey, suggestedValue, timbreVersion, toggleInstrument,
+  accompanimentNotes, defaultMusic, defaultTone, factorName, factorOptions, factorValue, factors,
+  formatFactor, formatInstrumentVolumes, hasMusicVolume, instruments, instrumentList, instrumentVolume,
+  intervalNotes, intervals, loadRecords, melodyOptions, metrics, recordsToCsv, sameFactor, storageKey,
+  suggestedValue, timbreVersion, toggleInstrument, withInstrumentVolume,
 } from './model'
 import './styles.css'
 
@@ -28,7 +29,7 @@ const unmuted = { music: false, tone: false }
 const number = new Intl.NumberFormat('zh-CN')
 const date = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'medium' })
 
-function Range({ label, value, onChange, min = 0, max = 100, step = 1, unit = '%', disabled }) {
+function Range({ label, value, onChange, min = 0, max = 100, step = 1, unit = '%', disabled, compact = false }) {
   const id = useId()
   const display = number.format(value) + (unit === '%' ? '%' : ' ' + unit)
   return (
@@ -40,7 +41,7 @@ function Range({ label, value, onChange, min = 0, max = 100, step = 1, unit = '%
         aria-valuetext={display}
         style={{ '--fill': ((value - min) / (max - min)) * 100 + '%' }}
       />
-      <span className="range-ends" aria-hidden="true"><span>{number.format(min)}{unit === '%' ? '%' : ''}</span><span>{number.format(max)}{unit === '%' ? '%' : ' ' + unit}</span></span>
+      {!compact && <span className="range-ends" aria-hidden="true"><span>{number.format(min)}{unit === '%' ? '%' : ''}</span><span>{number.format(max)}{unit === '%' ? '%' : ' ' + unit}</span></span>}
     </div>
   )
 }
@@ -174,9 +175,9 @@ function Transport({ source, playing, muted, togglePlay, toggleMute, disabled })
   )
 }
 
-function MusicCard({ config, update, locked, playing, muted, transport, engine, awaitingTrial }) {
+function MusicCard({ config, update, updateVolume, locked, playing, muted, transport, engine, awaitingTrial }) {
   const melody = melodies[config.melody]
-  const audible = playing && !muted && config.volume > 0
+  const audible = playing && !muted && hasMusicVolume(config)
   return (
     <article className="panel music-panel" aria-labelledby="music-title">
       <header className="panel-header">
@@ -210,6 +211,15 @@ function MusicCard({ config, update, locked, playing, muted, transport, engine, 
           </div>
         </div>
       </div>
+      <fieldset className="option-control track-mixer" disabled={locked}>
+        <legend>分轨音量</legend>
+        <div className="instrument-faders">
+          {instrumentList(config.instrument).map(instrument => (
+            <Range key={instrument} label={instruments[instrument] + '音量'}
+              value={instrumentVolume(config, instrument)} onChange={volume => updateVolume(instrument, volume)} compact />
+          ))}
+        </div>
+      </fieldset>
     </article>
   )
 }
@@ -249,12 +259,12 @@ function Select({ label, options, value, onChange, disabled }) {
   </label>
 }
 
-function ScoreCard({ name, trial, factor, active, playing, listen, score, pending }) {
+function ScoreCard({ name, trial, factor, volumeInstrument, active, playing, listen, score, pending }) {
   const ready = Boolean(trial.listenedAt)
   return (
     <article className={active ? 'score-card selected' : 'score-card'} aria-label={'方案 ' + name}>
       <header className="score-header">
-        <div className="score-identity"><span className="trial-letter">{name}</span><div><h3>{name === 'A' ? '基准方案' : '对照方案'}</h3><p>{factors[factor]} · {formatFactor(factor, trial.music[factor])}</p></div></div>
+        <div className="score-identity"><span className="trial-letter">{name}</span><div><h3>{name === 'A' ? '基准方案' : '对照方案'}</h3><p>{factorName(factor, volumeInstrument)} · {formatFactor(factor, factorValue(trial.music, factor, volumeInstrument))}</p></div></div>
         <button className="button outline small" onClick={listen} disabled={pending}>
           <Play size={15} fill="currentColor" />{playing ? '重听方案' : '试听方案'} {name}
         </button>
@@ -282,8 +292,16 @@ function ScoreCard({ name, trial, factor, active, playing, listen, score, pendin
 function Experiment({ music, tone, toneEnabled, session, onStart, onCancel, onListen, onScore, onSave, playing, busy }) {
   const [factor, setFactor] = useState('instrument')
   const [choice, setChoice] = useState(null)
-  const baseline = music[factor]
-  const candidate = choice ?? suggestedValue(factor, baseline)
+  const [selectedInstrument, setSelectedInstrument] = useState(null)
+  const selected = instrumentList(music.instrument)
+  const comparingVolume = factor === 'instrumentVolume'
+  const volumeInstrument = comparingVolume
+    ? (selected.includes(selectedInstrument) ? selectedInstrument : selected[0])
+    : undefined
+  const baseline = factorValue(music, factor, volumeInstrument)
+  const candidate = (choice?.instrument === volumeInstrument ? choice?.value : null) ?? suggestedValue(factor, baseline)
+  const chooseValue = value => setChoice({ instrument: volumeInstrument, value })
+  const setupClass = comparingVolume ? 'setup volume-setup' : factor === 'instrument' ? 'setup instrument-setup' : 'setup'
   const unchanged = sameFactor(factor, baseline, candidate)
   const canSave = session && ['A', 'B'].every(name =>
     session[name].listenedAt && metrics.every(({ key }) => session[name].scores[key] !== undefined),
@@ -298,27 +316,31 @@ function Experiment({ music, tone, toneEnabled, session, onStart, onCancel, onLi
       </header>
       {!session ? (
         <>
-          <div className={factor === 'instrument' ? 'setup instrument-setup' : 'setup'}>
+          <div className={setupClass}>
             <Select label="选择实验变量" options={factors} value={factor} onChange={value => { setFactor(value); setChoice(null) }} />
+            {comparingVolume && (
+              <Select label="对照乐器" options={Object.fromEntries(selected.map(key => [key, instruments[key]]))}
+                value={volumeInstrument} onChange={key => { setSelectedInstrument(key); setChoice(null) }} />
+            )}
             <div className="baseline-readout"><span>方案 A · 当前基准</span><strong>{formatFactor(factor, baseline)}</strong></div>
-            {(factor === 'volume' || factor === 'bpm') ? (
-              <Range label="方案 B · 对照值" value={candidate} onChange={setChoice} min={factor === 'bpm' ? 40 : 0} max={factor === 'bpm' ? 108 : 100} unit={factor === 'bpm' ? 'BPM' : '%'} />
+            {(comparingVolume || factor === 'volume' || factor === 'bpm') ? (
+              <Range label="方案 B · 对照值" value={candidate} onChange={chooseValue} min={factor === 'bpm' ? 40 : 0} max={factor === 'bpm' ? 108 : 100} unit={factor === 'bpm' ? 'BPM' : '%'} />
             ) : factor === 'instrument' ? (
-              <Options label="方案 B · 乐器组合" options={instruments} icons={instrumentIcons} multiple value={candidate} onChange={setChoice} />
+              <Options label="方案 B · 乐器组合" options={instruments} icons={instrumentIcons} multiple value={candidate} onChange={chooseValue} />
             ) : (
-              <Select label="方案 B · 对照值" options={factorOptions[factor]} value={candidate} onChange={setChoice} />
+              <Select label="方案 B · 对照值" options={factorOptions[factor]} value={candidate} onChange={chooseValue} />
             )}
           </div>
           <div className="experiment-footer">
             <p><Info size={16} />{unchanged ? '请为方案 B 选择一个不同的值。' : testTone.enabled ? `两组试听均包含 ${number.format(testTone.frequency)} Hz 模拟音，音量 ${testTone.volume}%。` : '两组试听均保持模拟音关闭。'}</p>
-            <button className="button primary" onClick={() => onStart(factor, candidate)} disabled={unchanged}><FlaskConical size={17} />建立 A/B 对照</button>
+            <button className="button primary" onClick={() => onStart(factor, candidate, volumeInstrument)} disabled={unchanged}><FlaskConical size={17} />建立 A/B 对照</button>
           </div>
         </>
       ) : (
         <>
-          <div className="trial-info"><Info size={16} /><p>仅改变<strong>{factors[session.factor]}</strong>。{testTone.enabled ? `两组均包含 ${number.format(testTone.frequency)} Hz 模拟音，音量 ${testTone.volume}%。` : '两组均保持模拟音关闭。'}如中途暂停或静音，可重听对应方案。</p></div>
+          <div className="trial-info"><Info size={16} /><p>仅改变<strong>{factorName(session.factor, session.volumeInstrument)}</strong>。{testTone.enabled ? `两组均包含 ${number.format(testTone.frequency)} Hz 模拟音，音量 ${testTone.volume}%。` : '两组均保持模拟音关闭。'}如中途暂停或静音，可重听对应方案。</p></div>
           <div className="trial-grid">
-            {['A', 'B'].map(name => <ScoreCard key={name} name={name} trial={session[name]} factor={session.factor} active={session.active === name} playing={playing && session.active === name} pending={busy} listen={() => onListen(name)} score={(key, value) => onScore(name, key, value)} />)}
+            {['A', 'B'].map(name => <ScoreCard key={name} name={name} trial={session[name]} factor={session.factor} volumeInstrument={session.volumeInstrument} active={session.active === name} playing={playing && session.active === name} pending={busy} listen={() => onListen(name)} score={(key, value) => onScore(name, key, value)} />)}
           </div>
           <div className="experiment-footer">
             <p>{canSave ? '两组评分已填写。' : '请分别试听，并为每个方案填写三项评分。'}</p>
@@ -337,7 +359,7 @@ function Records({ records, download }) {
   const [selection, setSelection] = useState('')
   const current = records.find(record => record.id === selection) ?? records[0]
   const options = Object.fromEntries(records.map(record => [
-    record.id, `${date.format(new Date(record.savedAt))} · ${factors[record.factor]}`,
+    record.id, `${date.format(new Date(record.savedAt))} · ${factorName(record.factor, record.volumeInstrument)}`,
   ]))
   return (
     <section id="records" className="panel records-panel" aria-labelledby="records-title">
@@ -354,7 +376,7 @@ function Records({ records, download }) {
           </div>
           <div className="table-scroll" tabIndex="0" role="region" aria-label="A/B 评分对比">
             <table>
-              <thead><tr><th scope="col">方案</th><th scope="col">试听时间</th><th scope="col">音量</th><th scope="col">音色</th><th scope="col">旋律</th><th scope="col">音程</th><th scope="col">BPM</th>{metrics.map(({ key, label }) => <th key={key} scope="col">{label}</th>)}</tr></thead>
+              <thead><tr><th scope="col">方案</th><th scope="col">试听时间</th><th scope="col">音量</th><th scope="col">乐器及分轨音量</th><th scope="col">旋律</th><th scope="col">音程</th><th scope="col">BPM</th>{metrics.map(({ key, label }) => <th key={key} scope="col">{label}</th>)}</tr></thead>
               <tbody>
                 {['A', 'B'].map(name => {
                   const { music, scores, listenedAt } = current[name]
@@ -362,7 +384,7 @@ function Records({ records, download }) {
                     <th scope="row"><span className="table-letter">{name}</span></th>
                     <td>{date.format(new Date(listenedAt))}</td>
                     <td className={current.factor === 'volume' ? 'changed' : ''}>{music.volume}%</td>
-                    <td className={current.factor === 'instrument' ? 'changed' : ''}>{formatFactor('instrument', music.instrument)}</td>
+                    <td className={['instrument', 'instrumentVolume'].includes(current.factor) ? 'changed' : ''}>{formatInstrumentVolumes(music)}</td>
                     <td className={current.factor === 'melody' ? 'changed' : ''}>{formatFactor('melody', music.melody)}</td>
                     <td className={current.factor === 'interval' ? 'changed' : ''}>{intervals[music.interval]}</td>
                     <td className={current.factor === 'bpm' ? 'changed' : ''}>{music.bpm}</td>
@@ -434,6 +456,9 @@ function App() {
   }, [engine])
 
   function updateMusic(key, value) { setMusic(config => ({ ...config, [key]: value })) }
+  function updateInstrumentVolume(instrument, volume) {
+    setMusic(config => withInstrumentVolume(config, instrument, volume))
+  }
   function updateTone(key, value) { setTone(config => ({ ...config, [key]: value })) }
 
   function toggleMute(source) {
@@ -470,17 +495,21 @@ function App() {
     }
   }
 
-  function startTrial(factor, value) {
+  function startTrial(factor, value, volumeInstrument) {
+    const candidate = factor === 'instrumentVolume'
+      ? withInstrumentVolume(music, volumeInstrument, value)
+      : { ...music, [factor]: value }
     const enabled = transportState.current.playing.tone && !transportState.current.muted.tone && tone.volume > 0
     stopAll()
     setNotice(null)
     setSession({
       factor,
+      volumeInstrument,
       tone: { ...tone, enabled },
       active: null,
       previousMute: { ...transportState.current.muted },
       A: { music: { ...music }, scores: {}, listenedAt: null },
-      B: { music: { ...music, [factor]: value }, scores: {}, listenedAt: null },
+      B: { music: candidate, scores: {}, listenedAt: null },
     })
   }
 
@@ -527,11 +556,12 @@ function App() {
   }
 
   function saveTrial() {
-    const { factor, tone: trialTone, A, B } = session
+    const { factor, volumeInstrument, tone: trialTone, A, B } = session
     const record = {
       id: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`,
       savedAt: new Date().toISOString(),
       factor,
+      volumeInstrument,
       timbreVersion,
       tone: trialTone,
       A,
@@ -567,7 +597,7 @@ function App() {
     document.getElementById(id)?.scrollIntoView({ block: 'start' })
   }
 
-  const anyPlaying = (playing.music && !muted.music && currentMusic.volume > 0) ||
+  const anyPlaying = (playing.music && !muted.music && hasMusicVolume(currentMusic)) ||
     (playing.tone && !muted.tone && currentTone.volume > 0)
   const anyTransport = playing.music || playing.tone || pending.music || pending.tone
   const transport = source => ({
@@ -613,7 +643,7 @@ function App() {
             <div><strong>请从舒适的低音量开始。</strong><span>音量百分比对应应用内上限，实际响度取决于设备。如感到不适，请立即停止。本实验无医疗诊断或治疗作用。</span></div>
           </div>
           <div className="audio-grid">
-            <MusicCard config={currentMusic} update={updateMusic} locked={Boolean(session)} playing={playing.music} muted={muted.music} engine={engine} transport={transport('music')} awaitingTrial={Boolean(session && !session.active)} />
+            <MusicCard config={currentMusic} update={updateMusic} updateVolume={updateInstrumentVolume} locked={Boolean(session)} playing={playing.music} muted={muted.music} engine={engine} transport={transport('music')} awaitingTrial={Boolean(session && !session.active)} />
             <ToneCard config={currentTone} update={updateTone} locked={Boolean(session)} playing={playing.tone} muted={muted.tone} transport={transport('tone')} trialToneOff={Boolean(session && !session.tone.enabled)} />
           </div>
           <Experiment music={music} tone={tone} toneEnabled={playing.tone && !muted.tone && tone.volume > 0} session={session} onStart={startTrial} onCancel={endTrial} onListen={listen} onScore={score} onSave={saveTrial} playing={playing.music} busy={pending.music} />
