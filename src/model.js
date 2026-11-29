@@ -1,0 +1,83 @@
+export const instruments = {
+  piano: '钢琴',
+  violin: '小提琴',
+  flute: '长笛',
+  clarinet: '单簧管',
+}
+
+export const intervals = {
+  consonant: '协和',
+  mixed: '混合',
+  dissonant: '不协和',
+}
+
+export const intervalNotes = {
+  consonant: '纯五度、大三度与八度',
+  mixed: '纯四度、小三度与大二度',
+  dissonant: '小二度、三全音与小七度',
+}
+
+export const defaultMusic = { volume: 18, interval: 'consonant', instrument: 'piano', bpm: 68 }
+export const defaultTone = { frequency: 6000, volume: 8 }
+export const factors = {
+  volume: '音乐音量',
+  interval: '音程关系',
+  instrument: '乐器音色',
+  bpm: '播放速度',
+}
+
+export const metrics = [
+  { key: 'comfort', label: '舒适度', low: '很不舒适', high: '很舒适' },
+  { key: 'attention', label: '注意力吸引程度', low: '很弱', high: '很强' },
+  { key: 'tinnitus', label: '耳鸣感知强度', low: '很轻微', high: '很强烈' },
+]
+
+export function formatFactor(key, value) {
+  if (key === 'volume') return `${value}%`
+  if (key === 'bpm') return `${value} BPM`
+  return (key === 'instrument' ? instruments : intervals)[value]
+}
+
+export function suggestedValue(key, baseline) {
+  if (key === 'volume') return baseline < 90 ? baseline + 10 : baseline - 10
+  if (key === 'bpm') return baseline <= 96 ? baseline + 12 : baseline - 12
+  const options = Object.keys(key === 'instrument' ? instruments : intervals)
+  return options[(options.indexOf(baseline) + 1) % options.length]
+}
+
+export const storageKey = 'echo-lab-trials-v1'
+
+export function loadRecords() {
+  try {
+    const data = JSON.parse(localStorage.getItem(storageKey) ?? '[]')
+    return Array.isArray(data) ? data.filter(entry => entry?.A?.scores && entry?.B?.scores) : []
+  } catch {
+    return []
+  }
+}
+
+const csvHeader = [
+  '对照编号', '方案', '变更参数', '试听时间（UTC）', '评分保存时间（UTC）',
+  '音乐音量（上限百分比）', '音程关系', '乐器音色', '速度（BPM）',
+  '模拟音启用', '模拟音频率（Hz）', '模拟音音量（上限百分比）',
+  '舒适度', '注意力吸引程度', '耳鸣感知强度',
+]
+
+function csvCell(value) {
+  return '"' + String(value ?? '').replaceAll('"', '""') + '"'
+}
+
+export function recordsToCsv(records) {
+  const rows = [...records].reverse().flatMap(record =>
+    ['A', 'B'].map(key => {
+      const { music, scores, listenedAt } = record[key]
+      return [
+        record.id, key, factors[record.factor], listenedAt, record.savedAt,
+        music.volume, intervals[music.interval], instruments[music.instrument], music.bpm,
+        record.tone.enabled ? '是' : '否', record.tone.frequency, record.tone.volume,
+        ...metrics.map(({ key: metric }) => scores[metric]),
+      ]
+    }),
+  )
+  return '\uFEFF' + [csvHeader, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n'
+}
