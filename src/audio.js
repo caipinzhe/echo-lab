@@ -1,4 +1,6 @@
 import { melodyStep } from './melodies.js'
+import { instrumentList } from './model.js'
+import { decodeSamples, sampleVoices } from './samples.js'
 
 // Digital gain ceilings. Physical volume depends on the listening device.
 const MUSIC_LIMIT = 0.095
@@ -19,7 +21,7 @@ const spectra = {
 }
 
 export class SoundEngine {
-  async unlock() {
+  async unlock(source) {
     if (!this.context) {
       const AudioContext = window.AudioContext || window.webkitAudioContext
       if (!AudioContext) throw new Error('当前浏览器不支持 Web Audio API。')
@@ -43,6 +45,10 @@ export class SoundEngine {
       ]))
     }
     if (this.context.state !== 'running') await this.context.resume()
+    if (source === 'music' && this.context.decodeAudioData) {
+      this.sampleLoad ??= decodeSamples(this.context).then(banks => { this.sampleBuffers = banks })
+      await this.sampleLoad
+    }
   }
 
   ramp(param, target, seconds) {
@@ -96,11 +102,14 @@ export class SoundEngine {
       const now = this.context.currentTime
       const current = this.musicConfig
       const beat = 60 / current.bpm
+      const selected = instrumentList(current.instrument)
       if (run.next < now - 0.05) run.next = now + 0.025
       while (run.next < now + LOOKAHEAD) {
         const { beats, notes } = melodyStep(current.melody, current.interval, run.step)
         for (const { midi, duration, velocity } of notes) {
-          this.note(run.bus, current.instrument, midi, run.next, duration * beat, velocity)
+          for (const instrument of selected) {
+            this.note(run.bus, instrument, midi, run.next, duration * beat, velocity / selected.length)
+          }
         }
         run.step += 1
         run.next += beat * beats
@@ -112,25 +121,39 @@ export class SoundEngine {
 
   note(bus, instrument, midi, time, duration, velocity) {
     const context = this.context
-    const shape = spectra[instrument]
-    const oscillator = context.createOscillator()
+    const samples = this.sampleBuffers?.[instrument]
+    const shape = samples ? sampleVoices[instrument] : spectra[instrument]
     const envelope = context.createGain()
     const end = time + duration + shape.tail
-    oscillator.setPeriodicWave(this.waves[instrument])
-    oscillator.frequency.value = 440 * 2 ** ((midi - 69) / 12)
     const attack = Math.min(shape.attack, duration * 0.65)
+    let voice
+
+    if (samples) {
+      while (midi < shape.lowestMidi) midi += 12
+      const sample = samples.reduce((nearest, candidate) =>
+        Math.abs(candidate.midi - midi) < Math.abs(nearest.midi - midi) ? candidate : nearest,
+      )
+      voice = context.createBufferSource()
+      voice.buffer = sample.buffer
+      voice.playbackRate.value = 2 ** ((midi - sample.midi) / 12)
+    } else {
+      voice = context.createOscillator()
+      voice.setPeriodicWave(this.waves[instrument])
+      voice.frequency.value = 440 * 2 ** ((midi - 69) / 12)
+    }
+
     envelope.gain.setValueAtTime(0, time)
     envelope.gain.linearRampToValueAtTime(velocity, time + attack)
-    envelope.gain.linearRampToValueAtTime(velocity * shape.sustain, time + duration)
+    envelope.gain.linearRampToValueAtTime(velocity * (shape.sustain ?? 1), time + duration)
     envelope.gain.linearRampToValueAtTime(0, end)
-    oscillator.connect(envelope)
+    voice.connect(envelope)
     envelope.connect(bus)
-    oscillator.onended = () => {
-      oscillator.disconnect()
+    voice.onended = () => {
+      voice.disconnect()
       envelope.disconnect()
     }
-    oscillator.start(time)
-    oscillator.stop(end + 0.015)
+    voice.start(time)
+    voice.stop(end + 0.015)
   }
 
   pauseMusic() {

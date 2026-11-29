@@ -185,6 +185,7 @@ h1 { font-size: clamp(30px, 3vw, 44px); line-height: 1.28; letter-spacing: -0.03
 }
 .instrument-options button { min-height: 46px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
 .instrument-options button[aria-pressed="true"], .segmented button[aria-pressed="true"] { color: #086751; background: #e9f6ed; border-color: #9bceba; font-weight: 700; }
+.option-control:not(:disabled) .instrument-options button[aria-pressed="true"]:disabled { opacity: 1; }
 .instrument-options button:hover:enabled, .segmented button:hover:enabled { background: #edf6f0; }
 .segmented { gap: 2px; grid-template-columns: repeat(3, minmax(0, 1fr)); background: #f1f5f2; padding: 3px; border-radius: 7px; }
 .segmented button { min-height: 33px; background: transparent; border-color: transparent; }
@@ -195,6 +196,9 @@ h1 { font-size: clamp(30px, 3vw, 44px); line-height: 1.28; letter-spacing: -0.03
 
 .experiment-panel, .records-panel { margin-top: 18px; }
 .setup { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px; align-items: start; padding: 14px; border: 1px solid #e2ebe5; border-radius: 9px; background: #f6f9f7; }
+.instrument-setup { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.instrument-setup .option-control { grid-column: 1 / -1; }
+.instrument-setup .instrument-options { grid-template-columns: repeat(8, minmax(0, 1fr)); }
 .select-control > span, .baseline-readout > span { display: block; font-size: 14px; font-weight: 650; margin: 0 0 7px; }
 .select-control select {
   border: 1px solid #c9d8d1; border-radius: 6px; width: 100%; height: 39px; padding: 5px 30px 5px 10px;
@@ -204,7 +208,7 @@ h1 { font-size: clamp(30px, 3vw, 44px); line-height: 1.28; letter-spacing: -0.03
   background-position: calc(100% - 16px) 17px, calc(100% - 11px) 17px;
 }
 .select-control select:disabled { cursor: not-allowed; opacity: 0.68; }
-.baseline-readout strong { display: flex; align-items: center; height: 39px; padding: 5px 10px; color: var(--teal-dark); font-size: 14px; background: #e9f5ed; border: 1px solid #d6e9dd; border-radius: 6px; }
+.baseline-readout strong { display: flex; align-items: center; min-height: 39px; padding: 5px 10px; color: var(--teal-dark); font-size: 14px; background: #e9f5ed; border: 1px solid #d6e9dd; border-radius: 6px; }
 .experiment-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
 .experiment-footer p, .records-select p { display: flex; align-items: center; gap: 7px; font-size: 14px; line-height: 1.6; color: var(--muted); }
 .experiment-footer p svg { color: #398573; }
@@ -250,6 +254,7 @@ tr:last-child td, tr:last-child th { border-bottom: 0; }
 .table-letter { display: inline-grid; place-items: center; width: 26px; height: 25px; background: #e4f3e9; color: var(--teal-dark); border-radius: 5px; font: 650 14px/1 var(--mono); }
 .changed { color: #086751; font-weight: 700; background: #f0f8f3; }
 .main-footer { color: #687d74; display: flex; justify-content: space-between; gap: 12px; padding: 18px 0 23px; font-size: 12px; }
+.main-footer a:hover { text-decoration: underline; }
 .toast { position: fixed; z-index: 5; right: 20px; bottom: 20px; max-width: min(420px, calc(100vw - 40px)); display: flex; align-items: center; gap: 8px; background: #18382e; color: #f1fff5; padding: 10px 11px 10px 14px; border-radius: 8px; box-shadow: 0 6px 18px #142e2930; font-size: 14px; }
 .toast.error { background: #7a351f; }
 .close-button { display: grid; place-items: center; background: transparent; width: 28px; height: 28px; border: none; color: inherit; border-radius: 5px; margin-left: auto; }
@@ -293,6 +298,7 @@ tr:last-child td, tr:last-child th { border-bottom: 0; }
   .music-monitor, .tone-monitor { height: 117px; }
   .waveform { height: 59px; }
   .setup { gap: 8px; padding: 10px; }
+  .instrument-setup .instrument-options { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .setup .select-control > span, .setup .baseline-readout > span, .setup .range-top { font-size: 13px; }
   .setup .range-top { flex-wrap: wrap; }
   .experiment-footer { align-items: flex-start; flex-direction: column; }

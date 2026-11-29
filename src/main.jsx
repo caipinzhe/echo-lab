@@ -9,7 +9,8 @@ import { SoundEngine } from './audio'
 import { melodies } from './melodies'
 import {
   accompanimentNotes, defaultMusic, defaultTone, factorOptions, factors, formatFactor, instruments,
-  intervalNotes, intervals, loadRecords, melodyOptions, metrics, recordsToCsv, storageKey, suggestedValue,
+  instrumentList, intervalNotes, intervals, loadRecords, melodyOptions, metrics, recordsToCsv,
+  sameFactor, storageKey, suggestedValue, timbreVersion, toggleInstrument,
 } from './model'
 import './styles.css'
 
@@ -44,16 +45,25 @@ function Range({ label, value, onChange, min = 0, max = 100, step = 1, unit = '%
   )
 }
 
-function Options({ label, options, value, onChange, disabled, icons }) {
+function Options({ label, options, value, onChange, disabled, icons, multiple = false }) {
+  const selected = multiple ? instrumentList(value) : [value]
   return (
     <fieldset className="option-control" disabled={disabled}>
       <legend>{label}</legend>
       <div className={icons ? 'instrument-options' : 'segmented'}>
         {Object.entries(options).map(([key, text]) => {
           const Icon = icons?.[key]
-          return <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)}>{Icon && <Icon size={17} />} {text}</button>
+          const pressed = selected.includes(key)
+          return (
+            <button key={key} type="button" aria-pressed={pressed}
+              disabled={multiple && pressed && selected.length === 1}
+              onClick={() => onChange(multiple ? toggleInstrument(value, key) : key)}>
+              {Icon && <Icon size={17} />} {text}
+            </button>
+          )
         })}
       </div>
+      {multiple && <p className="interval-caption">可多选合奏，至少保留一种乐器。</p>}
     </fieldset>
   )
 }
@@ -188,7 +198,7 @@ function MusicCard({ config, update, locked, playing, muted, transport, engine, 
         <Range label="播放速度" value={config.bpm} onChange={value => update('bpm', value)} min={40} max={108} unit="BPM" disabled={locked} />
       </div>
       <div className="music-options">
-        <Options label="乐器音色" options={instruments} icons={instrumentIcons} value={config.instrument} onChange={value => update('instrument', value)} disabled={locked} />
+        <Options label="乐器音色" options={instruments} icons={instrumentIcons} multiple value={config.instrument} onChange={value => update('instrument', value)} disabled={locked} />
         <div className="music-harmony">
           <div>
             <Select label="旋律基底" options={melodyOptions} value={config.melody} onChange={value => update('melody', value)} disabled={locked} />
@@ -274,6 +284,7 @@ function Experiment({ music, tone, toneEnabled, session, onStart, onCancel, onLi
   const [choice, setChoice] = useState(null)
   const baseline = music[factor]
   const candidate = choice ?? suggestedValue(factor, baseline)
+  const unchanged = sameFactor(factor, baseline, candidate)
   const canSave = session && ['A', 'B'].every(name =>
     session[name].listenedAt && metrics.every(({ key }) => session[name].scores[key] !== undefined),
   )
@@ -287,18 +298,20 @@ function Experiment({ music, tone, toneEnabled, session, onStart, onCancel, onLi
       </header>
       {!session ? (
         <>
-          <div className="setup">
+          <div className={factor === 'instrument' ? 'setup instrument-setup' : 'setup'}>
             <Select label="选择实验变量" options={factors} value={factor} onChange={value => { setFactor(value); setChoice(null) }} />
             <div className="baseline-readout"><span>方案 A · 当前基准</span><strong>{formatFactor(factor, baseline)}</strong></div>
             {(factor === 'volume' || factor === 'bpm') ? (
               <Range label="方案 B · 对照值" value={candidate} onChange={setChoice} min={factor === 'bpm' ? 40 : 0} max={factor === 'bpm' ? 108 : 100} unit={factor === 'bpm' ? 'BPM' : '%'} />
+            ) : factor === 'instrument' ? (
+              <Options label="方案 B · 乐器组合" options={instruments} icons={instrumentIcons} multiple value={candidate} onChange={setChoice} />
             ) : (
               <Select label="方案 B · 对照值" options={factorOptions[factor]} value={candidate} onChange={setChoice} />
             )}
           </div>
           <div className="experiment-footer">
-            <p><Info size={16} />{candidate === baseline ? '请为方案 B 选择一个不同的值。' : testTone.enabled ? `两组试听均包含 ${number.format(testTone.frequency)} Hz 模拟音，音量 ${testTone.volume}%。` : '两组试听均保持模拟音关闭。'}</p>
-            <button className="button primary" onClick={() => onStart(factor, candidate)} disabled={candidate === baseline}><FlaskConical size={17} />建立 A/B 对照</button>
+            <p><Info size={16} />{unchanged ? '请为方案 B 选择一个不同的值。' : testTone.enabled ? `两组试听均包含 ${number.format(testTone.frequency)} Hz 模拟音，音量 ${testTone.volume}%。` : '两组试听均保持模拟音关闭。'}</p>
+            <button className="button primary" onClick={() => onStart(factor, candidate)} disabled={unchanged}><FlaskConical size={17} />建立 A/B 对照</button>
           </div>
         </>
       ) : (
@@ -337,7 +350,7 @@ function Records({ records, download }) {
         <>
           <div className="records-select">
             <Select label="查看对照" options={options} value={current.id} onChange={setSelection} />
-            <p>{current.tone.enabled ? `模拟音 ${number.format(current.tone.frequency)} Hz · 音量 ${current.tone.volume}%` : '模拟音关闭'}</p>
+            <p>{current.tone.enabled ? `模拟音 ${number.format(current.tone.frequency)} Hz · 音量 ${current.tone.volume}%` : '模拟音关闭'} · 音色版本 {current.timbreVersion ?? 1}</p>
           </div>
           <div className="table-scroll" tabIndex="0" role="region" aria-label="A/B 评分对比">
             <table>
@@ -349,7 +362,7 @@ function Records({ records, download }) {
                     <th scope="row"><span className="table-letter">{name}</span></th>
                     <td>{date.format(new Date(listenedAt))}</td>
                     <td className={current.factor === 'volume' ? 'changed' : ''}>{music.volume}%</td>
-                    <td className={current.factor === 'instrument' ? 'changed' : ''}>{instruments[music.instrument]}</td>
+                    <td className={current.factor === 'instrument' ? 'changed' : ''}>{formatFactor('instrument', music.instrument)}</td>
                     <td className={current.factor === 'melody' ? 'changed' : ''}>{formatFactor('melody', music.melody)}</td>
                     <td className={current.factor === 'interval' ? 'changed' : ''}>{intervals[music.interval]}</td>
                     <td className={current.factor === 'bpm' ? 'changed' : ''}>{music.bpm}</td>
@@ -441,7 +454,7 @@ function App() {
     }
     setTransport('pending', source, true)
     try {
-      await engine.unlock()
+      await engine.unlock(source)
       if (request.current[source] !== sequence) return
       const config = audioConfig.current[source]
       const silent = transportState.current.muted[source]
@@ -476,7 +489,7 @@ function App() {
     const sequences = { ...request.current }
     setTransport('pending', 'music', true)
     try {
-      await engine.unlock()
+      await engine.unlock('music')
       if (request.current.music !== sequences.music) return
       setTransport('muted', 'music', false)
       engine.playMusic(session[name].music, false, true)
@@ -519,6 +532,7 @@ function App() {
       id: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`,
       savedAt: new Date().toISOString(),
       factor,
+      timbreVersion,
       tone: trialTone,
       A,
       B,
@@ -604,7 +618,7 @@ function App() {
           </div>
           <Experiment music={music} tone={tone} toneEnabled={playing.tone && !muted.tone && tone.volume > 0} session={session} onStart={startTrial} onCancel={endTrial} onListen={listen} onScore={score} onSave={saveTrial} playing={playing.music} busy={pending.music} />
           <Records records={records} download={download} />
-          <footer className="main-footer"><span>回声实验室</span><span>本地 Demo</span></footer>
+          <footer className="main-footer"><span>回声实验室</span><a href="https://github.com/caipinzhe/echo-lab#音色采样" target="_blank" rel="noreferrer">音色采样来源</a></footer>
         </main>
       </div>
       {notice && <div className={'toast' + (notice.error ? ' error' : '')} role={notice.error ? 'alert' : 'status'}>

@@ -6,6 +6,8 @@ const voicings = {
   dissonant: [0, 6, 12, 13, 22],
 }
 
+const moonlightTriplets = [56, 61, 64, 56, 61, 64, 56, 61, 64, 56, 61, 64]
+
 const bachOpening = [
   [48, [48, 52, 55, 60, 64, 55, 60, 64]],
   [48, [48, 50, 57, 62, 65, 57, 62, 65]],
@@ -13,7 +15,7 @@ const bachOpening = [
   [48, [48, 52, 55, 60, 64, 55, 60, 64]],
 ]
 
-// Each bar pairs a bass root with evenly spaced MIDI pitches (null holds the previous pitch).
+// Each bar has a bass root and evenly spaced MIDI pitches, chords, or continuation slots (null).
 // The original arpeggio uses degrees of the selected voicing instead of fixed pitches.
 export const melodies = {
   pulse: {
@@ -71,6 +73,47 @@ export const melodies = {
       [48, [62, null, null, 60, 60, null, null, null]],
     ],
   },
+  clairDeLune: {
+    title: '德彪西《月光》',
+    description: '《贝加马斯克组曲》L. 75 · 开头简编',
+    stepBeats: 0.5,
+    bars: [
+      [49, [null, [65, 68], [77, 80], null, null, null, [73, 77], null, null]],
+      [54, [[73, 77], [72, 75], [73, 77], [72, 75], null, null, null, null, null]],
+      [53, [[72, 75], [70, 73], [72, 75], 73, null, 77, null, null, 73]],
+      [51, [73, [68, 72], [70, 73], [68, 72], null, null, null, null, null]],
+    ],
+  },
+  moonlight: {
+    title: '贝多芬《月光奏鸣曲》',
+    description: 'Op. 27 No. 2 · 第一乐章开头琶音',
+    stepBeats: 1 / 3,
+    bars: [
+      [49, moonlightTriplets],
+      [47, moonlightTriplets],
+      [45, [57, 61, 64, 57, 61, 64, 57, 62, 66, 57, 62, 66]],
+      [44, [56, 60, 66, 56, 61, 64, 56, 61, 63, 54, 60, 63]],
+    ],
+  },
+  mozart: {
+    title: '莫扎特《小星星变奏曲》',
+    description: 'K. 265 · 法国民歌主题',
+    stepBeats: 0.5,
+    bars: [
+      [48, [60, null, 60, null, 67, null, 67, null]],
+      [53, [69, null, 69, null, 67, null, null, null]],
+      [53, [65, null, 65, null, 64, null, 64, null]],
+      [43, [62, null, 62, null, 60, null, null, null]],
+      [48, [67, null, 67, null, 65, null, 65, null]],
+      [43, [64, null, 64, null, 62, null, null, null]],
+      [48, [67, null, 67, null, 65, null, 65, null]],
+      [43, [64, null, 64, null, 62, null, null, null]],
+      [48, [60, null, 60, null, 67, null, 67, null]],
+      [53, [69, null, 69, null, 67, null, null, null]],
+      [53, [65, null, 65, null, 64, null, 64, null]],
+      [43, [62, null, 62, null, 60, null, null, null]],
+    ],
+  },
 }
 
 export function melodyStep(key, interval, step) {
@@ -86,9 +129,13 @@ export function melodyStep(key, interval, step) {
   } else if (pitch !== null) {
     const nextOnset = phrase.findIndex((note, index) => index > position && note !== null)
     const steps = (nextOnset === -1 ? length : nextOnset) - position
-    notes.push({ midi: pitch, duration: piece.stepBeats * steps * 0.78, velocity: piece.stepBeats === 0.25 ? 0.31 : 0.48 })
+    const pitches = Array.isArray(pitch) ? pitch : [pitch]
+    const velocity = (piece.stepBeats < 0.5 ? 0.31 : 0.48) / pitches.length
+    for (const midi of pitches) {
+      notes.push({ midi, duration: piece.stepBeats * steps * 0.78, velocity })
+    }
   }
-  if (position === 0 || position === length / 2) {
+  if (position === 0 || position === Math.ceil(length / 2)) {
     const shift = position === 0 ? 0 : offsets[1]
     notes.push({ midi: root + shift - 12, duration: 1.6, velocity: piece.followsVoicing ? 0.26 : 0.20 })
   }
