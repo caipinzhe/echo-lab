@@ -3,7 +3,11 @@ import { resolve } from 'node:path'
 import { Script } from 'node:vm'
 import { build } from 'vite'
 
-await build()
+await build({
+  build: {
+    assetsInlineLimit: file => file.endsWith('.mp3') ? true : undefined,
+  },
+})
 const dist = resolve('dist')
 const html = await readFile(resolve(dist, 'index.html'), 'utf8')
 const scriptTag = html.match(/<script .*?src="\.\/(assets\/[^"]+\.js)"><\/script>/)

@@ -19,10 +19,10 @@ npm run dev
 
 ## 试听与评分
 
-1. 在声音控制中选择旋律基底，并调整音乐音量、音程、乐器组合和速度。可选择一种或多种乐器合奏，并用分轨滑块单独调整所选乐器的音量。音乐和模拟音各有播放、暂停和静音控制。
-2. 在单变量实验中选择一个变量并设置方案 B。选择「单件乐器音量」时，只调整指定乐器的分轨音量。方案 A 读取当前音乐参数。若建立对照时模拟音正在播放且可听，两组均用相同的模拟音设置。
+1. 在声音控制中选择「实时合奏」时，可选择旋律基底并调整音乐音量、音程、乐器组合和速度。可选择一种或多种乐器合奏，并用分轨滑块单独调整所选乐器的音量。「小提琴实录」提供三个保留原演奏速度的 32 秒录音选段。音乐和模拟音各有播放、暂停和静音控制。
+2. 在单变量实验中选择一个变量并设置方案 B。选择「单件乐器音量」时，只调整指定乐器的分轨音量。实录模式支持比较片段或音乐音量。方案 A 读取当前音乐参数。若建立对照时模拟音正在播放且可听，两组均用相同的模拟音设置。
 3. 分别试听两组，每组为舒适度、注意力吸引程度和耳鸣感知强度打 1–10 分。每次试听从各方案所选旋律的起点开始。播放中可暂停或静音，重听按钮会恢复该方案的设置并从头开始。
-4. 保存两组评分后，记录页显示参数、试听时间及评分差。CSV 每个方案占一行，含 UTC 时间和同组对照编号，采用带 BOM 的 UTF-8。旧记录中缺省的旋律基底显示为「极简回旋」。音色版本 1 表示早期合成配器，版本 2 加入录音采样和组合配器，版本 3 更新了小提琴采样和快奏衔接。CSV 的「分轨音量」记录各所选乐器的音量，旧记录按原来的 100% 分轨值显示。
+4. 保存两组评分后，记录页显示参数、试听时间及评分差。CSV 每个方案占一行，含 UTC 时间和同组对照编号，采用带 BOM 的 UTF-8，并记录音乐来源、实录片段与演奏者。旧记录中缺省的旋律基底显示为「极简回旋」。音色版本 1 表示早期合成配器，版本 2 加入录音采样和组合配器，版本 3 更新了小提琴采样和快奏衔接。CSV 的「分轨音量」记录各所选乐器的音量，旧记录按原来的 100% 分轨值显示。
 
 ## 音频与数据
 
@@ -40,6 +40,14 @@ npm run dev
 - 小约翰·施特劳斯《蓝色多瑙河》Op. 314，第一圆舞曲主题。[作品乐谱](https://imslp.org/wiki/An_der_sch%C3%B6nen_blauen_Donau,_Op.314_(Strauss_Jr.,_Johann))
 - 舒曼《梦幻曲》Op. 15 No. 7。[乐谱](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=504)
 - 萨蒂《第一号吉诺佩迪》。[乐谱](https://www.mutopiaproject.org/ftp/SatieE/gymnopedie_1/gymnopedie_1-a4.pdf)
+
+## 小提琴实录
+
+各片段均由原录音截取为 32 秒，保留原演奏速度。处理包括音量匹配、淡入淡出和转码。编辑后的音频依各自对应的授权发布。
+
+- 巴赫《咏叹调》BWV 156，Carrie Rehkopf，小提琴与钢琴。取自 00:00.8–00:32.8。[来源](https://commons.wikimedia.org/wiki/File:Violinist_CARRIE_REHKOPF-BACH_ARIOSO.ogg) · [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)
+- 莫扎特《小提琴奏鸣曲》K. 304 第二乐章，Carrie Rehkopf，小提琴与钢琴。取自 00:14.7–00:46.7。[来源](https://commons.wikimedia.org/wiki/File:Violinist_CARRIE_REHKOPF-MOZART_SONATA_K304_2nd_mvt.ogg) · [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)
+- 巴赫 E 大调小提琴协奏曲 BWV 1042 慢板，Jacques Israelievitch 与 Advent Chamber Orchestra。取自 00:14–00:46，来自 Al Goldstein 收藏。[来源](https://commons.wikimedia.org/wiki/File:Bach_Emaj_Violin_Concerto_-_2._Adagio_sempre_Piano.ogg) · [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/)
 
 ## 音色采样
 

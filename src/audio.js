@@ -1,6 +1,6 @@
 import { lowestLeadNote, melodyStep } from './melodies.js'
 import { instrumentList, instrumentVolume } from './model.js'
-import { decodeSamples, sampleVoices } from './samples.js'
+import { decodeSamples, recordingUrl, sampleVoices } from './samples.js'
 
 // Digital gain ceilings. Physical volume depends on the listening device.
 const MUSIC_LIMIT = 0.095
@@ -24,7 +24,7 @@ const spectra = {
 }
 
 export class SoundEngine {
-  async unlock(source) {
+  async unlock(source, config) {
     if (!this.context) {
       const AudioContext = window.AudioContext || window.webkitAudioContext
       if (!AudioContext) throw new Error('当前浏览器不支持 Web Audio API。')
@@ -48,10 +48,21 @@ export class SoundEngine {
       ]))
     }
     if (this.context.state !== 'running') await this.context.resume()
-    if (source === 'music' && this.context.decodeAudioData) {
+    if (source === 'music' && config?.mode === 'recording') {
+      await this.loadRecording(config.recording)
+    } else if (source === 'music' && this.context.decodeAudioData) {
       this.sampleLoad ??= decodeSamples(this.context).then(banks => { this.sampleBuffers = banks })
       await this.sampleLoad
     }
+  }
+
+  async loadRecording(key) {
+    this.recordingBuffers ??= new Map()
+    if (this.recordingBuffers.has(key)) return
+    const response = await fetch(recordingUrl(key))
+    if (!response.ok) throw new Error('无法载入小提琴实录。')
+    const buffer = await this.context.decodeAudioData(await response.arrayBuffer())
+    this.recordingBuffers.set(key, buffer)
   }
 
   ramp(param, target, seconds) {
@@ -85,7 +96,13 @@ export class SoundEngine {
       this.ramp(this.musicOut.gain, gain, FADE_IN)
       this.musicGain = gain
     }
-    if (melodyChanged) {
+    const sourceChanged = previous?.mode !== config.mode ||
+      (config.mode === 'recording' && previous?.recording !== config.recording)
+    if (sourceChanged) {
+      this.pauseMusic()
+      this.musicStep = 0
+      this.recordingOffset = 0
+    } else if (melodyChanged) {
       const wasPlaying = Boolean(this.musicRun)
       this.pauseMusic()
       this.musicStep = 0
@@ -122,13 +139,53 @@ export class SoundEngine {
     }
   }
 
-  playMusic(config, muted, restart = false) {
+  playMusic(config, muted, restart = false, onEnded) {
     if (restart) {
       this.pauseMusic()
       this.musicStep = 0
+      this.recordingOffset = 0
     }
     this.configureMusic(config, muted)
-    if (!this.musicRun) this.startMusicRun()
+    if (config.mode === 'recording') {
+      if (!this.recordingRun) this.startRecording(config.recording, onEnded)
+    } else if (!this.musicRun) {
+      this.startMusicRun()
+    }
+  }
+
+  startRecording(key, onEnded) {
+    const buffer = this.recordingBuffers.get(key)
+    const source = this.context.createBufferSource()
+    const bus = this.context.createGain()
+    const start = this.context.currentTime
+    const offset = (this.recordingOffset ?? 0) < buffer.duration - 0.02 ? this.recordingOffset ?? 0 : 0
+    source.buffer = buffer
+    source.connect(bus)
+    bus.gain.value = 0
+    bus.connect(this.musicOut)
+    const run = { source, bus, start, offset }
+    this.recordingRun = run
+    source.onended = () => {
+      source.disconnect()
+      bus.disconnect()
+      if (this.recordingRun === run) {
+        this.recordingRun = null
+        this.recordingOffset = 0
+        onEnded?.()
+      }
+    }
+    this.ramp(bus.gain, 1, FADE_IN)
+    source.start(start, offset)
+  }
+
+  pauseRecording() {
+    if (!this.recordingRun) return
+    const { source, bus, start, offset } = this.recordingRun
+    this.recordingRun = null
+    const now = this.context.currentTime
+    this.recordingOffset = offset + Math.max(0, now - start)
+    this.ramp(bus.gain, 0, FADE_OUT)
+    source.stop(now + FADE_OUT + 0.008)
   }
 
   startMusicRun() {
@@ -247,6 +304,7 @@ export class SoundEngine {
   }
 
   pauseMusic() {
+    this.pauseRecording()
     if (!this.musicRun) return
     const { bus, timer, step } = this.musicRun
     window.clearInterval(timer)
@@ -294,6 +352,7 @@ export class SoundEngine {
     this.pauseMusic()
     this.pauseTone()
     this.musicStep = 0
+    this.recordingOffset = 0
   }
 
   close() {

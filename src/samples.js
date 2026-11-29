@@ -1,4 +1,9 @@
 const files = import.meta.glob('./samples/*/*.mp3', { eager: true, import: 'default', query: '?inline' })
+const recordings = import.meta.glob('./recordings/*.mp3', { eager: true, import: 'default', query: '?url' })
+
+export function recordingUrl(key) {
+  return recordings['./recordings/' + key + '.mp3']
+}
 
 export const sampleVoices = {
   violin: { lowestMidi: 55, attack: 0.044, tail: 0.18 },
