@@ -116,28 +116,38 @@ export const melodies = {
   },
 }
 
+export function lowestLeadNote(key, interval) {
+  const piece = melodies[key] ?? melodies[defaultMelody]
+  if (piece.followsVoicing) {
+    return Math.min(...piece.bars.flatMap(([root, phrase]) => phrase.map(degree => root + voicings[interval][degree])))
+  }
+  return Math.min(...piece.bars.flatMap(([, phrase]) => phrase.flat().filter(pitch => pitch !== null)))
+}
+
 export function melodyStep(key, interval, step) {
   const piece = melodies[key] ?? melodies[defaultMelody]
   const length = piece.bars[0][1].length
   const [root, phrase] = piece.bars[Math.floor(step / length) % piece.bars.length]
   const position = step % length
+  const midpoint = Math.ceil(length / 2)
   const offsets = voicings[interval]
   const pitch = phrase[position]
   const notes = []
   if (piece.followsVoicing) {
-    notes.push({ midi: root + offsets[pitch], duration: 0.38, velocity: position % 2 ? 0.41 : 0.55 })
+    notes.push({ part: 'lead', midi: root + offsets[pitch], span: piece.stepBeats, duration: 0.38, velocity: position % 2 ? 0.41 : 0.55 })
   } else if (pitch !== null) {
     const nextOnset = phrase.findIndex((note, index) => index > position && note !== null)
     const steps = (nextOnset === -1 ? length : nextOnset) - position
     const pitches = Array.isArray(pitch) ? pitch : [pitch]
     const velocity = (piece.stepBeats < 0.5 ? 0.31 : 0.48) / pitches.length
     for (const midi of pitches) {
-      notes.push({ midi, duration: piece.stepBeats * steps * 0.78, velocity })
+      notes.push({ part: 'lead', midi, span: piece.stepBeats * steps, duration: piece.stepBeats * steps * 0.78, velocity })
     }
   }
-  if (position === 0 || position === Math.ceil(length / 2)) {
+  if (position === 0 || position === midpoint) {
     const shift = position === 0 ? 0 : offsets[1]
-    notes.push({ midi: root + shift - 12, duration: 1.6, velocity: piece.followsVoicing ? 0.26 : 0.20 })
+    const span = piece.stepBeats * (position === 0 ? midpoint : length - midpoint)
+    notes.push({ part: 'bass', midi: root + shift - 12, span, duration: 1.6, velocity: piece.followsVoicing ? 0.26 : 0.20 })
   }
   return { beats: piece.stepBeats, notes }
 }

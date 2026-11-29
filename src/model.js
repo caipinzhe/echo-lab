@@ -48,7 +48,7 @@ export const metrics = [
   { key: 'tinnitus', label: '耳鸣感知强度', low: '很轻微', high: '很强烈' },
 ]
 
-export const timbreVersion = 2
+export const timbreVersion = 3
 
 export function instrumentList(value) {
   return Array.isArray(value) ? value : [value]

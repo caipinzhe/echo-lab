@@ -1,7 +1,7 @@
 const files = import.meta.glob('./samples/*/*.mp3', { eager: true, import: 'default', query: '?inline' })
 
 export const sampleVoices = {
-  violin: { lowestMidi: 55, attack: 0.035, tail: 0.21 },
+  violin: { lowestMidi: 55, attack: 0.044, tail: 0.18 },
   flute: { lowestMidi: 60, attack: 0.025, tail: 0.15 },
   clarinet: { lowestMidi: 50, attack: 0.025, tail: 0.17 },
   guitar: { lowestMidi: 40, attack: 0.008, tail: 0.29 },

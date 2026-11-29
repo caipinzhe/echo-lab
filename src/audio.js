@@ -1,4 +1,4 @@
-import { melodyStep } from './melodies.js'
+import { lowestLeadNote, melodyStep } from './melodies.js'
 import { instrumentList } from './model.js'
 import { decodeSamples, sampleVoices } from './samples.js'
 
@@ -7,7 +7,9 @@ const MUSIC_LIMIT = 0.095
 const TONE_LIMIT = 0.016
 const FADE_IN = 0.22
 const FADE_OUT = 0.085
-const LOOKAHEAD = 0.12
+const LOOKAHEAD = 0.085
+const SCHEDULE_LEAD = 0.012
+const NOTE_OVERLAP = { lead: 0.024, bass: 0.014 }
 
 const spectra = {
   piano: { partials: [0.62, 0.21, 0.10, 0.045, 0.025], attack: 0.02, sustain: 0.23, tail: 0.42 },
@@ -71,7 +73,11 @@ export class SoundEngine {
   }
 
   configureMusic(config, muted) {
-    const melodyChanged = this.musicConfig?.melody !== config.melody
+    const previous = this.musicConfig
+    const melodyChanged = previous?.melody !== config.melody
+    if (melodyChanged || previous?.interval !== config.interval) {
+      this.lowestLead = lowestLeadNote(config.melody, config.interval)
+    }
     this.musicConfig = config
     if (this.musicOut) this.ramp(this.musicOut.gain, muted ? 0 : MUSIC_LIMIT * config.volume / 100, FADE_IN)
     if (melodyChanged) {
@@ -79,6 +85,11 @@ export class SoundEngine {
       this.pauseMusic()
       this.musicStep = 0
       if (wasPlaying) this.startMusicRun()
+    } else if (this.musicRun && previous.bpm !== config.bpm) {
+      const run = this.musicRun
+      const anchor = Math.max(this.context.currentTime, run.lastOnset)
+      const remaining = (run.next - anchor) * previous.bpm / config.bpm
+      run.next = anchor + Math.max(SCHEDULE_LEAD, remaining)
     }
   }
 
@@ -96,64 +107,111 @@ export class SoundEngine {
     bus.gain.value = 0
     bus.connect(this.musicOut)
     this.ramp(bus.gain, 1, FADE_IN)
-    const run = { bus, step: this.musicStep ?? 0, next: this.context.currentTime + 0.025 }
+    const run = {
+      bus,
+      step: this.musicStep ?? 0,
+      next: this.context.currentTime + 0.025,
+      lastOnset: -Infinity,
+      voices: new Map(),
+    }
     this.musicRun = run
     const schedule = () => {
       const now = this.context.currentTime
       const current = this.musicConfig
       const beat = 60 / current.bpm
       const selected = instrumentList(current.instrument)
-      if (run.next < now - 0.05) run.next = now + 0.025
+      // Recover from a delayed timer without playing missed onsets in a burst.
+      run.next = Math.max(run.next, now + SCHEDULE_LEAD)
       while (run.next < now + LOOKAHEAD) {
         const { beats, notes } = melodyStep(current.melody, current.interval, run.step)
-        for (const { midi, duration, velocity } of notes) {
+        for (const part of ['lead', 'bass']) {
+          const chord = notes.filter(note => note.part === part)
+          if (!chord.length) continue
           for (const instrument of selected) {
-            this.note(run.bus, instrument, midi, run.next, duration * beat, velocity / selected.length)
+            const key = instrument + ':' + part
+            const overlap = NOTE_OVERLAP[part]
+            const isSampled = this.sampleBuffers?.[instrument]
+            // Shift the whole part together so octave changes never flatten the original contour.
+            const register = isSampled && this.lowestLead < sampleVoices[instrument].lowestMidi ? 12 : 0
+            for (const voice of run.voices.get(key) ?? []) this.releaseVoice(voice, run.next, overlap)
+            run.voices.set(key, chord.map(note => this.note(run.bus, instrument, note, run.next, beat, register, selected.length)))
           }
         }
+        run.lastOnset = run.next
         run.step += 1
         run.next += beat * beats
       }
     }
     schedule()
-    run.timer = window.setInterval(schedule, 32)
+    run.timer = window.setInterval(schedule, 22)
   }
 
-  note(bus, instrument, midi, time, duration, velocity) {
+  note(bus, instrument, note, time, beat, register, layers) {
     const context = this.context
     const samples = this.sampleBuffers?.[instrument]
     const shape = samples ? sampleVoices[instrument] : spectra[instrument]
-    const envelope = context.createGain()
-    const end = time + duration + shape.tail
+    const midi = note.midi + register
+    const span = note.span * beat
+    const legato = samples && instrument === 'violin' && note.part === 'lead'
+    const duration = Math.min(span, note.duration * beat * (legato ? 1.16 : 1))
     const attack = Math.min(shape.attack, duration * 0.65)
-    let voice
+    const end = time + Math.min(duration + shape.tail, span + NOTE_OVERLAP[note.part])
+    const velocity = note.velocity / layers
+    const envelope = context.createGain()
+    let source
 
     if (samples) {
-      while (midi < shape.lowestMidi) midi += 12
       const sample = samples.reduce((nearest, candidate) =>
         Math.abs(candidate.midi - midi) < Math.abs(nearest.midi - midi) ? candidate : nearest,
       )
-      voice = context.createBufferSource()
-      voice.buffer = sample.buffer
-      voice.playbackRate.value = 2 ** ((midi - sample.midi) / 12)
+      source = context.createBufferSource()
+      source.buffer = sample.buffer
+      source.playbackRate.value = 2 ** ((midi - sample.midi) / 12)
     } else {
-      voice = context.createOscillator()
-      voice.setPeriodicWave(this.waves[instrument])
-      voice.frequency.value = 440 * 2 ** ((midi - 69) / 12)
+      source = context.createOscillator()
+      source.setPeriodicWave(this.waves[instrument])
+      source.frequency.value = 440 * 2 ** ((midi - 69) / 12)
     }
 
-    envelope.gain.setValueAtTime(0, time)
-    envelope.gain.linearRampToValueAtTime(velocity, time + attack)
-    envelope.gain.linearRampToValueAtTime(velocity * (shape.sustain ?? 1), time + duration)
-    envelope.gain.linearRampToValueAtTime(0, end)
-    voice.connect(envelope)
+    const gain = envelope.gain
+    const points = [
+      [time, 0],
+      [time + attack, velocity],
+      [time + duration, velocity * (shape.sustain ?? 1)],
+      [end, 0],
+    ]
+    gain.setValueAtTime(0, time)
+    for (const [at, level] of points.slice(1)) gain.linearRampToValueAtTime(level, at)
+    source.connect(envelope)
     envelope.connect(bus)
-    voice.onended = () => {
-      voice.disconnect()
+    const voice = { source, gain, points, end, ended: false }
+    source.onended = () => {
+      voice.ended = true
+      source.disconnect()
       envelope.disconnect()
     }
-    voice.start(time)
-    voice.stop(end + 0.015)
+    source.start(time)
+    source.stop(end + 0.008)
+    return voice
+  }
+
+  releaseVoice(voice, time, overlap) {
+    const end = time + overlap
+    if (voice.ended || voice.end <= end) return
+    const { gain, points, source } = voice
+    if (typeof gain.cancelAndHoldAtTime === 'function') {
+      gain.cancelAndHoldAtTime(time)
+    } else {
+      const index = points.findIndex(([at]) => at > time)
+      const [before, initial] = points[index - 1]
+      const [after, target] = points[index]
+      const level = initial + (target - initial) * (time - before) / (after - before)
+      gain.cancelScheduledValues(time)
+      gain.linearRampToValueAtTime(level, time)
+    }
+    gain.linearRampToValueAtTime(0, end)
+    source.stop(end + 0.008)
+    voice.end = end
   }
 
   pauseMusic() {

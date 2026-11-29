@@ -22,11 +22,11 @@ npm run dev
 1. 在声音控制中选择旋律基底，并调整音乐音量、音程、乐器组合和速度。可选择一种或多种乐器合奏。音乐和模拟音各有播放、暂停和静音控制。
 2. 在单变量实验中选择一个变量并设置方案 B。方案 A 读取当前音乐参数。若建立对照时模拟音正在播放且可听，两组均用相同的模拟音设置。
 3. 分别试听两组，每组为舒适度、注意力吸引程度和耳鸣感知强度打 1–10 分。每次试听从各方案所选旋律的起点开始。播放中可暂停或静音，重听按钮会恢复该方案的设置并从头开始。
-4. 保存两组评分后，记录页显示参数、试听时间及评分差。CSV 每个方案占一行，含 UTC 时间和同组对照编号，采用带 BOM 的 UTF-8。旧记录中缺省的旋律基底显示为「极简回旋」。音色版本 1 表示早期合成配器，版本 2 表示支持录音采样和组合配器的版本。
+4. 保存两组评分后，记录页显示参数、试听时间及评分差。CSV 每个方案占一行，含 UTC 时间和同组对照编号，采用带 BOM 的 UTF-8。旧记录中缺省的旋律基底显示为「极简回旋」。音色版本 1 表示早期合成配器，版本 2 加入录音采样和组合配器，版本 3 更新了小提琴采样和快奏衔接。
 
 ## 音频与数据
 
-- `src/audio.js` 实现合成音色、节拍调度、两路增益和渐入渐出。小提琴、长笛、单簧管和木吉他使用多音高录音采样。钢琴、大提琴、竖琴和马林巴使用合成音色。采样无法解码时可回退到合成音色。合奏时按乐器数量分配增益。
+- `src/audio.js` 实现合成音色、节拍调度、两路增益和渐入渐出。小提琴、长笛、单簧管和木吉他使用多音高录音采样。钢琴、大提琴、竖琴和马林巴使用合成音色。采样无法解码时可回退到合成音色。合奏时按乐器数量分配增益。速度变化时保留旋律的播放位置，音符尾音随节拍收短。
 - `src/melodies.js` 包含原创片段和公版主题的音符与节奏。固定旋律的音程设置调整伴奏。
 - `src/model.js` 包含参数默认值、评分维度和 CSV 序列化。
 - `src/main.jsx` 实现实验状态、评分和本地保存。记录使用当前浏览器的 localStorage，导出在浏览器内完成。
@@ -34,7 +34,9 @@ npm run dev
 
 ## 音色采样
 
-小提琴、长笛、单簧管和木吉他录音源自 [nbrosowsky/tonejs-instruments](https://github.com/nbrosowsky/tonejs-instruments/tree/622c2f1c32c8cfce4158ddc3eb26e518ddef37e5)，采样按 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) 使用。该项目的[来源说明](https://github.com/nbrosowsky/tonejs-instruments/blob/622c2f1c32c8cfce4158ddc3eb26e518ddef37e5/sample-source-info.txt)标注小提琴和长笛来自 VSCO 2，木吉他来自爱荷华大学 Musical Instrument Samples。本站选择了部分音高并做了截取、音量匹配、转码和播放时的音高调整。
+小提琴使用 Lawrence Fritts 在爱荷华大学 Electronic Music Studios 录制的弱奏拉弓样本。其 [Musical Instrument Samples](https://theremin.music.uiowa.edu/MIS.html) 允许不受限制地使用这些录音。本站从[小提琴原始录音](https://theremin.music.uiowa.edu/MISviolin.html)中截取了 11 个音高，并做了校音、音量匹配和柔化处理。
+
+长笛、单簧管和木吉他录音源自 [nbrosowsky/tonejs-instruments](https://github.com/nbrosowsky/tonejs-instruments/tree/622c2f1c32c8cfce4158ddc3eb26e518ddef37e5)，采样按 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) 使用。该项目的[来源说明](https://github.com/nbrosowsky/tonejs-instruments/blob/622c2f1c32c8cfce4158ddc3eb26e518ddef37e5/sample-source-info.txt)标注长笛来自 VSCO 2，木吉他来自爱荷华大学 Musical Instrument Samples。本站选择了部分音高并做了截取、音量匹配、转码和播放时的音高调整。
 
 ## GitHub Pages
 
