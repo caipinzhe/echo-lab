@@ -1,8 +1,14 @@
+import { defaultMelody, melodies } from './melodies.js'
+
 export const instruments = {
   piano: '钢琴',
   violin: '小提琴',
   flute: '长笛',
   clarinet: '单簧管',
+  cello: '大提琴',
+  harp: '竖琴',
+  guitar: '木吉他',
+  marimba: '马林巴',
 }
 
 export const intervals = {
@@ -17,13 +23,23 @@ export const intervalNotes = {
   dissonant: '小二度、三全音与小七度',
 }
 
-export const defaultMusic = { volume: 18, interval: 'consonant', instrument: 'piano', bpm: 68 }
+export const accompanimentNotes = {
+  consonant: '伴奏纯五度',
+  mixed: '伴奏纯四度',
+  dissonant: '伴奏三全音',
+}
+
+export const melodyOptions = Object.fromEntries(Object.entries(melodies).map(([key, melody]) => [key, melody.title]))
+export const factorOptions = { instrument: instruments, interval: intervals, melody: melodyOptions }
+
+export const defaultMusic = { volume: 18, interval: 'consonant', instrument: 'piano', bpm: 68, melody: defaultMelody }
 export const defaultTone = { frequency: 6000, volume: 8 }
 export const factors = {
   volume: '音乐音量',
   interval: '音程关系',
   instrument: '乐器音色',
   bpm: '播放速度',
+  melody: '旋律基底',
 }
 
 export const metrics = [
@@ -35,13 +51,14 @@ export const metrics = [
 export function formatFactor(key, value) {
   if (key === 'volume') return `${value}%`
   if (key === 'bpm') return `${value} BPM`
-  return (key === 'instrument' ? instruments : intervals)[value]
+  if (key === 'melody') return melodyOptions[value] ?? melodyOptions[defaultMelody]
+  return factorOptions[key][value]
 }
 
 export function suggestedValue(key, baseline) {
   if (key === 'volume') return baseline < 90 ? baseline + 10 : baseline - 10
   if (key === 'bpm') return baseline <= 96 ? baseline + 12 : baseline - 12
-  const options = Object.keys(key === 'instrument' ? instruments : intervals)
+  const options = Object.keys(factorOptions[key])
   return options[(options.indexOf(baseline) + 1) % options.length]
 }
 
@@ -60,7 +77,7 @@ const csvHeader = [
   '对照编号', '方案', '变更参数', '试听时间（UTC）', '评分保存时间（UTC）',
   '音乐音量（上限百分比）', '音程关系', '乐器音色', '速度（BPM）',
   '模拟音启用', '模拟音频率（Hz）', '模拟音音量（上限百分比）',
-  '舒适度', '注意力吸引程度', '耳鸣感知强度',
+  '舒适度', '注意力吸引程度', '耳鸣感知强度', '旋律基底',
 ]
 
 function csvCell(value) {
@@ -75,7 +92,7 @@ export function recordsToCsv(records) {
         record.id, key, factors[record.factor], listenedAt, record.savedAt,
         music.volume, intervals[music.interval], instruments[music.instrument], music.bpm,
         record.tone.enabled ? '是' : '否', record.tone.frequency, record.tone.volume,
-        ...metrics.map(({ key: metric }) => scores[metric]),
+        ...metrics.map(({ key: metric }) => scores[metric]), formatFactor('melody', music.melody),
       ]
     }),
   )

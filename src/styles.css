@@ -158,7 +158,8 @@ h1 { font-size: clamp(30px, 3vw, 44px); line-height: 1.28; letter-spacing: -0.03
 .stop-button:hover { background: #ffe6df; }
 .panel-rule { border-top: 1px solid #e5ede8; margin: 15px 0 14px; }
 .music-ranges, .music-options { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 17px; }
-.music-options { margin-top: 12px; }
+.music-options { margin-top: 12px; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); }
+.music-harmony { display: grid; gap: 12px; }
 .range-control, .select-control { display: block; min-width: 0; }
 .range-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 14px; font-weight: 650; }
 .range-top output { color: var(--teal-dark); font: 650 13px/1 var(--mono); white-space: nowrap; padding: 5px 6px; border-radius: 4px; background: #eef6f1; }
@@ -202,6 +203,7 @@ h1 { font-size: clamp(30px, 3vw, 44px); line-height: 1.28; letter-spacing: -0.03
   background-size: 5px 5px; background-repeat: no-repeat;
   background-position: calc(100% - 16px) 17px, calc(100% - 11px) 17px;
 }
+.select-control select:disabled { cursor: not-allowed; opacity: 0.68; }
 .baseline-readout strong { display: flex; align-items: center; height: 39px; padding: 5px 10px; color: var(--teal-dark); font-size: 14px; background: #e9f5ed; border: 1px solid #d6e9dd; border-radius: 6px; }
 .experiment-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
 .experiment-footer p, .records-select p { display: flex; align-items: center; gap: 7px; font-size: 14px; line-height: 1.6; color: var(--muted); }

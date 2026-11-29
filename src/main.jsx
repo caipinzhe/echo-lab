@@ -1,18 +1,22 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
-  Activity, AudioLines, ChevronRight, ClipboardList, Download, FlaskConical,
-  Headphones, History, Info, KeyboardMusic, Music2, Pause, Play, Radio,
+  Activity, AudioLines, ChevronRight, ClipboardList, Download, Drum, FlaskConical, Guitar,
+  Headphones, History, Info, KeyboardMusic, Music, Music2, Music4, Pause, Play, Radio,
   ShieldCheck, SlidersHorizontal, Square, Volume2, VolumeX, Wind, X,
 } from 'lucide-react'
 import { SoundEngine } from './audio'
+import { melodies } from './melodies'
 import {
-  defaultMusic, defaultTone, factors, formatFactor, instruments, intervalNotes,
-  intervals, loadRecords, metrics, recordsToCsv, storageKey, suggestedValue,
+  accompanimentNotes, defaultMusic, defaultTone, factorOptions, factors, formatFactor, instruments,
+  intervalNotes, intervals, loadRecords, melodyOptions, metrics, recordsToCsv, storageKey, suggestedValue,
 } from './model'
 import './styles.css'
 
-const instrumentIcons = { piano: KeyboardMusic, violin: Music2, flute: Wind, clarinet: AudioLines }
+const instrumentIcons = {
+  piano: KeyboardMusic, violin: Music2, flute: Wind, clarinet: AudioLines,
+  cello: Music4, harp: Music, guitar: Guitar, marimba: Drum,
+}
 const navItems = [
   { id: 'studio', label: '声音控制', icon: SlidersHorizontal },
   { id: 'experiment', label: '单变量实验', icon: FlaskConical },
@@ -161,12 +165,13 @@ function Transport({ source, playing, muted, togglePlay, toggleMute, disabled })
 }
 
 function MusicCard({ config, update, locked, playing, muted, transport, engine, awaitingTrial }) {
+  const melody = melodies[config.melody]
   const audible = playing && !muted && config.volume > 0
   return (
     <article className="panel music-panel" aria-labelledby="music-title">
       <header className="panel-header">
         <div className="panel-icon"><Music2 size={22} /></div>
-        <div><h2 id="music-title">背景音乐</h2><p>原创极简旋律 · 实时合成</p></div>
+        <div><h2 id="music-title">背景音乐</h2><p>原创与古典主题 · 实时合成</p></div>
       </header>
       <div className="music-monitor">
         <div className="monitor-top">
@@ -184,9 +189,15 @@ function MusicCard({ config, update, locked, playing, muted, transport, engine, 
       </div>
       <div className="music-options">
         <Options label="乐器音色" options={instruments} icons={instrumentIcons} value={config.instrument} onChange={value => update('instrument', value)} disabled={locked} />
-        <div>
-          <Options label="音程关系" options={intervals} value={config.interval} onChange={value => update('interval', value)} disabled={locked} />
-          <p className="interval-caption">{intervalNotes[config.interval]}</p>
+        <div className="music-harmony">
+          <div>
+            <Select label="旋律基底" options={melodyOptions} value={config.melody} onChange={value => update('melody', value)} disabled={locked} />
+            <p className="interval-caption">{melody.description}</p>
+          </div>
+          <div>
+            <Options label="音程关系" options={intervals} value={config.interval} onChange={value => update('interval', value)} disabled={locked} />
+            <p className="interval-caption">{(melody.followsVoicing ? intervalNotes : accompanimentNotes)[config.interval]}</p>
+          </div>
         </div>
       </div>
     </article>
@@ -219,10 +230,10 @@ function ToneCard({ config, update, locked, playing, muted, transport, trialTone
   )
 }
 
-function Select({ label, options, value, onChange }) {
+function Select({ label, options, value, onChange, disabled }) {
   return <label className="select-control">
     <span>{label}</span>
-    <select value={value} onChange={event => onChange(event.target.value)}>
+    <select value={value} onChange={event => onChange(event.target.value)} disabled={disabled}>
       {Object.entries(options).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
     </select>
   </label>
@@ -282,7 +293,7 @@ function Experiment({ music, tone, toneEnabled, session, onStart, onCancel, onLi
             {(factor === 'volume' || factor === 'bpm') ? (
               <Range label="方案 B · 对照值" value={candidate} onChange={setChoice} min={factor === 'bpm' ? 40 : 0} max={factor === 'bpm' ? 108 : 100} unit={factor === 'bpm' ? 'BPM' : '%'} />
             ) : (
-              <Select label="方案 B · 对照值" options={factor === 'instrument' ? instruments : intervals} value={candidate} onChange={setChoice} />
+              <Select label="方案 B · 对照值" options={factorOptions[factor]} value={candidate} onChange={setChoice} />
             )}
           </div>
           <div className="experiment-footer">
@@ -330,7 +341,7 @@ function Records({ records, download }) {
           </div>
           <div className="table-scroll" tabIndex="0" role="region" aria-label="A/B 评分对比">
             <table>
-              <thead><tr><th scope="col">方案</th><th scope="col">试听时间</th><th scope="col">音量</th><th scope="col">音色</th><th scope="col">音程</th><th scope="col">BPM</th>{metrics.map(({ key, label }) => <th key={key} scope="col">{label}</th>)}</tr></thead>
+              <thead><tr><th scope="col">方案</th><th scope="col">试听时间</th><th scope="col">音量</th><th scope="col">音色</th><th scope="col">旋律</th><th scope="col">音程</th><th scope="col">BPM</th>{metrics.map(({ key, label }) => <th key={key} scope="col">{label}</th>)}</tr></thead>
               <tbody>
                 {['A', 'B'].map(name => {
                   const { music, scores, listenedAt } = current[name]
@@ -339,13 +350,14 @@ function Records({ records, download }) {
                     <td>{date.format(new Date(listenedAt))}</td>
                     <td className={current.factor === 'volume' ? 'changed' : ''}>{music.volume}%</td>
                     <td className={current.factor === 'instrument' ? 'changed' : ''}>{instruments[music.instrument]}</td>
+                    <td className={current.factor === 'melody' ? 'changed' : ''}>{formatFactor('melody', music.melody)}</td>
                     <td className={current.factor === 'interval' ? 'changed' : ''}>{intervals[music.interval]}</td>
                     <td className={current.factor === 'bpm' ? 'changed' : ''}>{music.bpm}</td>
                     {metrics.map(({ key }) => <td key={key}>{scores[key]}</td>)}
                   </tr>
                 })}
                 <tr className="difference">
-                  <th colSpan="6" scope="row">评分差（B − A）</th>
+                  <th colSpan="7" scope="row">评分差（B − A）</th>
                   {metrics.map(({ key }) => {
                     const delta = current.B.scores[key] - current.A.scores[key]
                     return <td key={key}>{delta > 0 ? '+' : ''}{delta}</td>

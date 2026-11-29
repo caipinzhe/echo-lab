@@ -1,3 +1,5 @@
+import { melodyStep } from './melodies.js'
+
 // Digital gain ceilings. Physical volume depends on the listening device.
 const MUSIC_LIMIT = 0.095
 const TONE_LIMIT = 0.016
@@ -5,24 +7,15 @@ const FADE_IN = 0.22
 const FADE_OUT = 0.085
 const LOOKAHEAD = 0.12
 
-const voicings = {
-  consonant: [0, 7, 12, 16, 19],
-  mixed: [0, 5, 12, 15, 17],
-  dissonant: [0, 6, 12, 13, 22],
-}
-const roots = [48, 45, 50, 43]
-const patterns = [
-  [0, 2, 1, 3, 2, 4, 1, 3],
-  [0, 2, 1, 3, 4, 3, 1, 2],
-  [0, 2, 1, 3, 2, 4, 3, 2],
-  [0, 2, 1, 4, 3, 2, 1, 2],
-]
-
 const spectra = {
   piano: { partials: [0.62, 0.21, 0.10, 0.045, 0.025], attack: 0.02, sustain: 0.23, tail: 0.42 },
   violin: { partials: [0.40, 0.24, 0.15, 0.09, 0.05, 0.035, 0.025], attack: 0.12, sustain: 0.58, tail: 0.27 },
   flute: { partials: [0.84, 0.11, 0.035, 0.015], attack: 0.09, sustain: 0.64, tail: 0.22 },
   clarinet: { partials: [0.72, 0.035, 0.17, 0.02, 0.055], attack: 0.075, sustain: 0.62, tail: 0.23 },
+  cello: { partials: [0.50, 0.28, 0.12, 0.035, 0.025], attack: 0.17, sustain: 0.66, tail: 0.32 },
+  harp: { partials: [0.79, 0.06, 0.085, 0.015, 0.02], attack: 0.026, sustain: 0.29, tail: 0.52 },
+  guitar: { partials: [0.58, 0.25, 0.07, 0.045, 0.025], attack: 0.013, sustain: 0.16, tail: 0.25 },
+  marimba: { partials: [0.78, 0.035, 0, 0.14, 0, 0, 0, 0, 0.02], attack: 0.015, sustain: 0.09, tail: 0.17 },
 }
 
 export class SoundEngine {
@@ -72,19 +65,32 @@ export class SoundEngine {
   }
 
   configureMusic(config, muted) {
+    const melodyChanged = this.musicConfig?.melody !== config.melody
     this.musicConfig = config
     if (this.musicOut) this.ramp(this.musicOut.gain, muted ? 0 : MUSIC_LIMIT * config.volume / 100, FADE_IN)
+    if (melodyChanged) {
+      const wasPlaying = Boolean(this.musicRun)
+      this.pauseMusic()
+      this.musicStep = 0
+      if (wasPlaying) this.startMusicRun()
+    }
   }
 
   playMusic(config, muted, restart = false) {
-    if (restart) this.pauseMusic()
+    if (restart) {
+      this.pauseMusic()
+      this.musicStep = 0
+    }
     this.configureMusic(config, muted)
-    if (this.musicRun) return
+    if (!this.musicRun) this.startMusicRun()
+  }
+
+  startMusicRun() {
     const bus = this.context.createGain()
     bus.gain.value = 0
     bus.connect(this.musicOut)
     this.ramp(bus.gain, 1, FADE_IN)
-    const run = { bus, step: restart ? 0 : (this.musicStep ?? 0), next: this.context.currentTime + 0.025 }
+    const run = { bus, step: this.musicStep ?? 0, next: this.context.currentTime + 0.025 }
     this.musicRun = run
     const schedule = () => {
       const now = this.context.currentTime
@@ -92,18 +98,12 @@ export class SoundEngine {
       const beat = 60 / current.bpm
       if (run.next < now - 0.05) run.next = now + 0.025
       while (run.next < now + LOOKAHEAD) {
-        const bar = Math.floor(run.step / 8) % patterns.length
-        const position = run.step % 8
-        const root = roots[bar]
-        const offsets = voicings[current.interval]
-        const melody = root + offsets[patterns[bar][position]]
-        this.note(run.bus, current.instrument, melody, run.next, beat * 0.38, position % 2 ? 0.41 : 0.55)
-        if (position === 0 || position === 4) {
-          const bass = position === 0 ? root - 12 : root + offsets[1] - 12
-          this.note(run.bus, current.instrument, bass, run.next, beat * 1.6, 0.26)
+        const { beats, notes } = melodyStep(current.melody, current.interval, run.step)
+        for (const { midi, duration, velocity } of notes) {
+          this.note(run.bus, current.instrument, midi, run.next, duration * beat, velocity)
         }
         run.step += 1
-        run.next += beat / 2
+        run.next += beat * beats
       }
     }
     schedule()
