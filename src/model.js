@@ -1,5 +1,5 @@
 import { defaultMelody, melodies } from './melodies.js'
-import { defaultRecording, recordingOptions, recordings } from './recordings.js'
+import { recordingForMelody, recordingOptions, recordings } from './recordings.js'
 
 export const instruments = {
   piano: '钢琴',
@@ -30,12 +30,20 @@ export const accompanimentNotes = {
   dissonant: '伴奏三全音',
 }
 
-export const melodyOptions = Object.fromEntries(Object.entries(melodies).map(([key, melody]) => [key, melody.title]))
+export const melodyOptions = Object.fromEntries([
+  ...Object.entries(melodies).map(([key, melody]) => [key, melody.title]),
+  ...Object.entries(recordingOptions).filter(([key]) => !recordings[key].melody),
+])
+
+export const melodyLabels = Object.fromEntries(Object.entries(melodyOptions).map(([key, title]) => [
+  key, recordingForMelody[key] ? title + ' · 有录音' : title,
+]))
+
 export const factorOptions = { interval: intervals, melody: melodyOptions, recording: recordingOptions }
 export const musicModes = { synth: '实时合奏', recording: '小提琴实录' }
 
 export const defaultMusic = {
-  mode: 'synth', recording: defaultRecording, volume: 18, interval: 'consonant',
+  volume: 18, interval: 'consonant',
   instrument: ['piano'], instrumentVolumes: {}, bpm: 68, melody: defaultMelody,
 }
 export const defaultTone = { frequency: 6000, volume: 8 }
@@ -48,7 +56,7 @@ export const factors = {
   melody: '旋律基底',
 }
 
-export const recordingFactors = { recording: '实录片段', volume: factors.volume }
+export const recordedMelodyFactors = { melody: factors.melody, volume: factors.volume }
 
 export const metrics = [
   { key: 'comfort', label: '舒适度', low: '很不舒适', high: '很舒适' },
@@ -60,6 +68,14 @@ export const timbreVersion = 3
 
 export function instrumentList(value) {
   return Array.isArray(value) ? value : [value]
+}
+
+export function resolveMusic(music) {
+  const selected = instrumentList(music.instrument)
+  const recording = selected.length === 1 && selected[0] === 'violin'
+    ? recordingForMelody[music.melody] ?? null
+    : null
+  return { ...music, mode: recording ? 'recording' : 'synth', recording }
 }
 
 export function instrumentVolume(music, instrument) {
@@ -82,7 +98,7 @@ export function formatInstrumentVolumes(music) {
 }
 
 export function factorName(factor, volumeInstrument) {
-  return factor === 'instrumentVolume' ? instruments[volumeInstrument] + '音量' : (factors[factor] ?? recordingFactors[factor])
+  return factor === 'instrumentVolume' ? instruments[volumeInstrument] + '音量' : (factors[factor] ?? (factor === 'recording' ? '实录片段' : factor))
 }
 
 export function factorValue(music, factor, volumeInstrument) {
@@ -110,7 +126,7 @@ export function formatFactor(key, value) {
   return factorOptions[key][value]
 }
 
-export function suggestedValue(key, baseline) {
+export function suggestedValue(key, baseline, allowed = factorOptions[key]) {
   if (key === 'volume' || key === 'instrumentVolume') return baseline < 90 ? baseline + 10 : baseline - 10
   if (key === 'bpm') return baseline <= 96 ? baseline + 12 : baseline - 12
   if (key === 'instrument') {
@@ -119,7 +135,7 @@ export function suggestedValue(key, baseline) {
     const available = choices.find(instrument => !selected.includes(instrument))
     return available ? [available] : selected.slice(0, -1)
   }
-  const options = Object.keys(factorOptions[key])
+  const options = Object.keys(allowed)
   return options[(options.indexOf(baseline) + 1) % options.length]
 }
 
@@ -158,7 +174,7 @@ export function recordsToCsv(records) {
         recording ? '' : music.bpm,
         record.tone.enabled ? '是' : '否', record.tone.frequency, record.tone.volume,
         ...metrics.map(({ key: metric }) => scores[metric]),
-        recording ? '' : formatFactor('melody', music.melody),
+        recording ? recordingOptions[music.recording] : formatFactor('melody', music.melody),
         recording ? '' : record.timbreVersion ?? 1,
         recording ? '' : formatInstrumentVolumes(music),
         musicModes[recording ? 'recording' : 'synth'],

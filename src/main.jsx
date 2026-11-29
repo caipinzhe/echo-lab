@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react'
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Activity, AudioLines, ChevronRight, ClipboardList, Download, Drum, FlaskConical, Guitar,
@@ -7,12 +7,13 @@ import {
 } from 'lucide-react'
 import { SoundEngine } from './audio'
 import { melodies } from './melodies'
-import { recordingLength, recordingOptions, recordings } from './recordings'
+import { defaultRecording, recordingForMelody, recordingLength, recordingOptions, recordings } from './recordings'
 import {
   accompanimentNotes, defaultMusic, defaultTone, factorName, factorOptions, factorValue, factors,
   formatFactor, formatInstrumentVolumes, hasMusicVolume, instruments, instrumentList, instrumentVolume,
-  intervalNotes, intervals, loadRecords, melodyOptions, metrics, musicModes, recordingFactors,
-  recordsToCsv, sameFactor, storageKey, suggestedValue, timbreVersion, toggleInstrument, withInstrumentVolume,
+  intervalNotes, intervals, loadRecords, melodyLabels, melodyOptions, metrics, musicModes,
+  recordedMelodyFactors, recordsToCsv, resolveMusic, sameFactor, storageKey, suggestedValue,
+  timbreVersion, toggleInstrument, withInstrumentVolume,
 } from './model'
 import './styles.css'
 
@@ -179,64 +180,65 @@ function Transport({ source, playing, muted, togglePlay, toggleMute, disabled, p
 function MusicCard({ config, update, updateVolume, locked, playing, muted, transport, engine, awaitingTrial, pending }) {
   const melody = melodies[config.melody]
   const recording = config.mode === 'recording' ? recordings[config.recording] : null
+  const selected = instrumentList(config.instrument)
   const audible = playing && !muted && hasMusicVolume(config)
   return (
     <article className="panel music-panel" aria-labelledby="music-title">
       <header className="panel-header">
         <div className="panel-icon"><Music2 size={22} /></div>
-        <div><h2 id="music-title">背景音乐</h2><p>{recording ? '小提琴与伴奏原声录音' : '原创与古典主题 · 实时合成'}</p></div>
+        <div><h2 id="music-title">背景音乐</h2><p>选择旋律基底与乐器音色</p></div>
       </header>
-      <div className="music-source">
-        <Options label="音乐来源" options={musicModes} value={config.mode} onChange={value => update('mode', value)} disabled={locked} />
-      </div>
       <div className="music-monitor">
         <div className="monitor-top">
           <span><Activity size={14} /> 音乐波形</span>
           <span className={audible ? 'monitor-state active' : 'monitor-state'}><i />{pending ? '载入音频' : audible ? '播放中' : playing || muted ? '已静音' : '待播放'}</span>
         </div>
         <Waveform engine={engine} audible={audible} />
-        <div className="monitor-bottom"><span>{audible ? '实时信号' : '波形示意'}</span><span>{recording ? recordingLength + ' 秒' : config.bpm + ' BPM'}</span></div>
+        <div className="monitor-bottom"><span>{audible ? '实时信号' : '波形示意'}</span><span>{recording ? '录音 · ' + recordingLength + ' 秒' : config.bpm + ' BPM'}</span></div>
       </div>
       <Transport source="music" playing={playing} muted={muted} disabled={awaitingTrial} pending={pending} {...transport} />
       <div className="panel-rule" />
-      {recording ? (
-        <div className="recording-controls">
+      <div className="music-ranges">
+        <Range label="音乐音量" value={config.volume} onChange={value => update('volume', value)} disabled={locked} />
+        {!recording && <Range label="播放速度" value={config.bpm} onChange={value => update('bpm', value)} min={40} max={108} unit="BPM" disabled={locked} />}
+      </div>
+      <div className="music-options">
+        <Options label="乐器音色" options={instruments} icons={instrumentIcons} multiple value={config.instrument}
+          onChange={value => update('instrument', value)} disabled={locked || !melody} />
+        <div className="music-harmony">
           <div>
-            <Select label="小提琴选段" options={recordingOptions} value={config.recording} onChange={value => update('recording', value)} disabled={locked} />
-            <p className="recording-caption">{recording.performer} · {recording.description} · 原演奏速度</p>
-            <p className="recording-caption"><a href={recording.source} target="_blank" rel="noreferrer">录音来源</a> · <a href={recording.licenseUrl} target="_blank" rel="noreferrer">{recording.license}</a></p>
-          </div>
-          <Range label="音乐音量" value={config.volume} onChange={value => update('volume', value)} disabled={locked} />
-        </div>
-      ) : (
-        <>
-          <div className="music-ranges">
-            <Range label="音乐音量" value={config.volume} onChange={value => update('volume', value)} disabled={locked} />
-            <Range label="播放速度" value={config.bpm} onChange={value => update('bpm', value)} min={40} max={108} unit="BPM" disabled={locked} />
-          </div>
-          <div className="music-options">
-            <Options label="乐器音色" options={instruments} icons={instrumentIcons} multiple value={config.instrument} onChange={value => update('instrument', value)} disabled={locked} />
-            <div className="music-harmony">
-              <div>
-                <Select label="旋律基底" options={melodyOptions} value={config.melody} onChange={value => update('melody', value)} disabled={locked} />
+            <Select label="旋律基底" options={melodyLabels} value={config.melody} onChange={value => update('melody', value)} disabled={locked} />
+            {recording ? (
+              <>
+                <p className="recording-caption">{recording.performer} · {recording.description} · 原速</p>
+                <p className="recording-caption"><a href={recording.source} target="_blank" rel="noreferrer">录音来源</a> · <a href={recording.licenseUrl} target="_blank" rel="noreferrer">{recording.license}</a></p>
+              </>
+            ) : (
+              <>
                 <p className="interval-caption">{melody.description}</p>
-              </div>
-              <div>
-                <Options label="音程关系" options={intervals} value={config.interval} onChange={value => update('interval', value)} disabled={locked} />
-                <p className="interval-caption">{(melody.followsVoicing ? intervalNotes : accompanimentNotes)[config.interval]}</p>
-              </div>
-            </div>
+                {!locked && recordingForMelody[config.melody] && <p className="interval-caption">单选小提琴可听同曲录音。</p>}
+                {!recordingForMelody[config.melody] && selected.includes('violin') && <p className="interval-caption">本曲使用小提琴采样。</p>}
+              </>
+            )}
           </div>
-          <fieldset className="option-control track-mixer" disabled={locked}>
-            <legend>分轨音量</legend>
-            <div className="instrument-faders">
-              {instrumentList(config.instrument).map(instrument => (
-                <Range key={instrument} label={instruments[instrument] + '音量'}
-                  value={instrumentVolume(config, instrument)} onChange={volume => updateVolume(instrument, volume)} compact />
-              ))}
+          {!recording && (
+            <div>
+              <Options label="音程关系" options={intervals} value={config.interval} onChange={value => update('interval', value)} disabled={locked} />
+              <p className="interval-caption">{(melody.followsVoicing ? intervalNotes : accompanimentNotes)[config.interval]}</p>
             </div>
-          </fieldset>
-        </>
+          )}
+        </div>
+      </div>
+      {!recording && (
+        <fieldset className="option-control track-mixer" disabled={locked}>
+          <legend>分轨音量</legend>
+          <div className="instrument-faders">
+            {selected.map(instrument => (
+              <Range key={instrument} label={instruments[instrument] + '音量'}
+                value={instrumentVolume(config, instrument)} onChange={volume => updateVolume(instrument, volume)} compact />
+            ))}
+          </div>
+        </fieldset>
       )}
     </article>
   )
@@ -309,7 +311,8 @@ function ScoreCard({ name, trial, factor, volumeInstrument, active, playing, lis
 
 function Experiment({ music, tone, toneEnabled, session, onStart, onCancel, onListen, onScore, onSave, playing, busy }) {
   const [requestedFactor, setFactor] = useState('instrument')
-  const availableFactors = music.mode === 'recording' ? recordingFactors : factors
+  const recorded = music.mode === 'recording'
+  const availableFactors = recorded ? recordedMelodyFactors : factors
   const factor = Object.hasOwn(availableFactors, requestedFactor) ? requestedFactor : Object.keys(availableFactors)[0]
   const [choice, setChoice] = useState(null)
   const [selectedInstrument, setSelectedInstrument] = useState(null)
@@ -319,8 +322,12 @@ function Experiment({ music, tone, toneEnabled, session, onStart, onCancel, onLi
     ? (selected.includes(selectedInstrument) ? selectedInstrument : selected[0])
     : undefined
   const baseline = factorValue(music, factor, volumeInstrument)
-  const candidate = (choice?.factor === factor && choice.instrument === volumeInstrument ? choice.value : null)
-    ?? suggestedValue(factor, baseline)
+  const options = factor === 'melody' ? Object.fromEntries(Object.entries(melodyOptions).filter(([key]) =>
+    recorded ? Boolean(recordingForMelody[key]) : Object.hasOwn(melodies, key),
+  )) : factorOptions[factor]
+  const chosen = choice?.factor === factor && choice.instrument === volumeInstrument ? choice.value : null
+  const candidate = (factor === 'melody' && !Object.hasOwn(options, chosen) ? null : chosen)
+    ?? suggestedValue(factor, baseline, options)
   const chooseValue = value => setChoice({ factor, instrument: volumeInstrument, value })
   const setupClass = comparingVolume ? 'setup volume-setup' : factor === 'instrument' ? 'setup instrument-setup' : 'setup'
   const unchanged = sameFactor(factor, baseline, candidate)
@@ -349,7 +356,7 @@ function Experiment({ music, tone, toneEnabled, session, onStart, onCancel, onLi
             ) : factor === 'instrument' ? (
               <Options label="方案 B · 乐器组合" options={instruments} icons={instrumentIcons} multiple value={candidate} onChange={chooseValue} />
             ) : (
-              <Select label="方案 B · 对照值" options={factorOptions[factor]} value={candidate} onChange={chooseValue} />
+              <Select label="方案 B · 对照值" options={options} value={candidate} onChange={chooseValue} />
             )}
           </div>
           <div className="experiment-footer">
@@ -432,8 +439,12 @@ function Records({ records, download }) {
 function App() {
   const [engine] = useState(() => new SoundEngine())
   const [music, setMusic] = useState(() => {
-    const mode = new URLSearchParams(window.location.search).get('mode')
-    return mode === 'recording' ? { ...defaultMusic, mode } : defaultMusic
+    const params = new URLSearchParams(window.location.search)
+    const requested = params.get('melody')
+    const melody = Object.hasOwn(melodyOptions, requested) ? requested
+      : params.get('mode') === 'recording' ? defaultRecording : defaultMusic.melody
+    const instrument = params.get('instrument') === 'violin' || !melodies[melody] ? ['violin'] : defaultMusic.instrument
+    return { ...defaultMusic, melody, instrument }
   })
   const [tone, setTone] = useState(defaultTone)
   const [playing, setPlaying] = useState(stopped)
@@ -445,8 +456,9 @@ function App() {
   const [notice, setNotice] = useState(null)
   const request = useRef({ music: 0, tone: 0 })
   const transportState = useRef({ playing, muted, pending })
-  const audioConfig = useRef({ music, tone })
-  const currentMusic = session?.active ? session[session.active].music : music
+  const previewMusic = useMemo(() => resolveMusic(music), [music])
+  const audioConfig = useRef({ music: previewMusic, tone })
+  const currentMusic = session?.active ? session[session.active].music : previewMusic
   const currentTone = session?.tone ?? tone
 
   function setTransport(key, state, value) {
@@ -482,13 +494,17 @@ function App() {
 
   function updateMusic(key, value) {
     if (music[key] === value) return
-    if (key === 'mode' || key === 'recording') {
-      request.current.music += 1
-      engine.pauseMusic()
-      setTransport('playing', 'music', false)
-      setTransport('pending', 'music', false)
-    }
-    setMusic(config => ({ ...config, [key]: value }))
+    const nextMusic = { ...music, [key]: value }
+    if (key === 'melody' && !melodies[value]) nextMusic.instrument = ['violin']
+    setMusic(nextMusic)
+    const next = resolveMusic(nextMusic)
+    if (next.mode === previewMusic.mode && next.recording === previewMusic.recording) return
+    const wasActive = transportState.current.playing.music || transportState.current.pending.music
+    const sequence = ++request.current.music
+    engine.pauseMusic()
+    setTransport('playing', 'music', false)
+    audioConfig.current = { ...audioConfig.current, music: next }
+    if (wasActive) void playSource('music', sequence)
   }
   function updateInstrumentVolume(instrument, volume) {
     setMusic(config => withInstrumentVolume(config, instrument, volume))
@@ -502,7 +518,7 @@ function App() {
     else engine.configureTone(audioConfig.current.tone, value)
   }
 
-  async function togglePlay(source) {
+  function togglePlay(source) {
     const sequence = ++request.current[source]
     if (transportState.current.playing[source] || transportState.current.pending[source]) {
       if (source === 'music') engine.pauseMusic()
@@ -511,6 +527,10 @@ function App() {
       setTransport('pending', source, false)
       return
     }
+    void playSource(source, sequence)
+  }
+
+  async function playSource(source, sequence) {
     setTransport('pending', source, true)
     try {
       await engine.unlock(source, audioConfig.current.music)
@@ -545,8 +565,15 @@ function App() {
       tone: { ...tone, enabled },
       active: null,
       previousMute: { ...transportState.current.muted },
-      A: { music: { ...music }, scores: {}, listenedAt: null },
-      B: { music: candidate, scores: {}, listenedAt: null },
+      A: { music: previewMusic, scores: {}, listenedAt: null },
+      B: {
+        // Keep note-driven playback for both sides of an ensemble or timbre comparison.
+        music: previewMusic.mode === 'recording'
+          ? resolveMusic(candidate)
+          : { ...candidate, mode: 'synth', recording: null },
+        scores: {},
+        listenedAt: null,
+      },
     })
   }
 
@@ -683,7 +710,7 @@ function App() {
             <MusicCard config={currentMusic} update={updateMusic} updateVolume={updateInstrumentVolume} locked={Boolean(session)} playing={playing.music} muted={muted.music} engine={engine} transport={transport('music')} pending={pending.music} awaitingTrial={Boolean(session && !session.active)} />
             <ToneCard config={currentTone} update={updateTone} locked={Boolean(session)} playing={playing.tone} muted={muted.tone} transport={transport('tone')} trialToneOff={Boolean(session && !session.tone.enabled)} />
           </div>
-          <Experiment music={music} tone={tone} toneEnabled={playing.tone && !muted.tone && tone.volume > 0} session={session} onStart={startTrial} onCancel={endTrial} onListen={listen} onScore={score} onSave={saveTrial} playing={playing.music} busy={pending.music} />
+          <Experiment music={previewMusic} tone={tone} toneEnabled={playing.tone && !muted.tone && tone.volume > 0} session={session} onStart={startTrial} onCancel={endTrial} onListen={listen} onScore={score} onSave={saveTrial} playing={playing.music} busy={pending.music} />
           <Records records={records} download={download} />
           <footer className="main-footer"><span>回声实验室</span><a href="https://github.com/caipinzhe/echo-lab#音色采样" target="_blank" rel="noreferrer">音色采样来源</a></footer>
         </main>

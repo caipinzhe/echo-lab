@@ -1,4 +1,13 @@
 export const recordings = {
+  'blue-danube': {
+    melody: 'blueDanube',
+    title: '约翰·施特劳斯《蓝色多瑙河》',
+    performer: 'European Archive（馆藏录音）',
+    description: '管弦乐原演奏',
+    source: 'https://commons.wikimedia.org/wiki/File:Strauss,_An_der_sch%C3%B6nen_blauen_Donau.ogg',
+    license: 'CC0 1.0',
+    licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/',
+  },
   'bach-arioso': {
     title: '巴赫《咏叹调》BWV 156',
     performer: 'Carrie Rehkopf',
@@ -26,5 +35,8 @@ export const recordings = {
 }
 
 export const recordingOptions = Object.fromEntries(Object.entries(recordings).map(([key, recording]) => [key, recording.title]))
+export const recordingForMelody = Object.fromEntries(
+  Object.entries(recordings).map(([key, recording]) => [recording.melody ?? key, key]),
+)
 export const defaultRecording = 'bach-arioso'
 export const recordingLength = 32
