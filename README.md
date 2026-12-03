@@ -1,6 +1,6 @@
 # 回声实验室
 
-用于慢性主观性耳鸣声音偏好测试的本地 React Demo。音乐使用 Web Audio API 实时合成，可试听 12 个旋律基底，其中包括三个原创片段和九个公版古典主题节选。
+用于慢性主观性耳鸣声音偏好测试的本地 React Demo。音乐使用 Web Audio API 实时演奏，可试听三个原创片段、九个公版古典主题和四段演奏录音，其中《蓝色多瑙河》有两种播放方式。
 
 ## 打开 Demo
 
@@ -19,14 +19,14 @@ npm run dev
 
 ## 试听与评分
 
-1. 在声音控制中在「旋律基底」选曲并选择乐器。标有「有录音」的曲目在单选小提琴时播放同曲的 32 秒录音选段，保留原配器和原速。实时合奏支持音程、BPM 与分轨音量。音乐和模拟音各有播放、暂停和静音控制。
-2. 在单变量实验中选择一个变量并设置方案 B。选择「单件乐器音量」时，只调整指定乐器的分轨音量。录音条件下可比较有录音的旋律或音乐音量。采样条件的两组试听都使用实时演奏，以保持对照一致。方案 A 读取当前音乐参数。若建立对照时模拟音正在播放且可听，两组均用相同的模拟音设置。
-3. 分别试听两组，每组为舒适度、注意力吸引程度和耳鸣感知强度打 1–10 分。每次试听从各方案所选旋律的起点开始。播放中可暂停或静音，重听按钮会恢复该方案的设置并从头开始。
-4. 保存两组评分后，记录页显示参数、试听时间及评分差。CSV 每个方案占一行，含 UTC 时间和同组对照编号，采用带 BOM 的 UTF-8，并记录音乐来源、实录片段与演奏者。旧记录中缺省的旋律基底显示为「极简回旋」。音色版本 1 表示早期合成配器，版本 2 加入录音采样和组合配器，版本 3 更新了小提琴采样和快奏衔接。CSV 的「分轨音量」记录各所选乐器的音量，旧记录按原来的 100% 分轨值显示。
+1. 点「听一小段」播放预览并展开设置。可以换乐器、换一段旋律、试听三种和声，或用「慢一点」「快一点」调整速度。具体 BPM 在「速度设置详情」中。标有「有录音」的曲目单选小提琴时会播放 32 秒的原速录音。音乐和模拟音都可以单独播放、暂停和静音。
+2. 在「听听这两段有什么不同」里选要改的一项。第一段使用当前设置，第二段只调整选定的一项。用乐器采样对比时，两段均使用实时演奏。用演奏录音对比时，可调整旋律或声音大小。若模拟音当时正在播放且可听，两段会使用相同的模拟音设置。
+3. 分别试听两段，再回答每段下面的三个问题。可打 1–10 分，耳鸣感受也可选「说不清」或「不适用」。还能选填「我选了哪段」和「我想在什么时候用」。
+4. 「我的试听记录」显示分数、偏好和试听设置。「下载表格」导出 CSV，每段占一行，含 UTC 时间、同次对比编号、精确 BPM 和播放参数。耳鸣特殊回答按文字导出。旧记录可继续查看。音色版本 1–3 对应此前的合成与采样实现，版本 4 对应 Tone.js Instruments 采样。旧记录中缺省的旋律显示为「极简回旋」，缺省的单件乐器音量显示为 100%。
 
 ## 音频与数据
 
-- `src/audio.js` 实现合成音色、节拍调度、两路增益和渐入渐出。小提琴、长笛、单簧管和木吉他使用多音高录音采样。钢琴、大提琴、竖琴和马林巴使用合成音色。采样无法解码时可回退到合成音色。合奏时按乐器数量分配增益，再分别应用每件乐器的音量。速度变化时保留旋律的播放位置，音符尾音随节拍收短。
+- `src/audio.js` 使用 Web Audio API 调度乐器录音采样、演奏选段和模拟音。网页在首次使用某个乐器时读取并缓存其采样，离线 HTML 已内嵌全部采样。合奏时按乐器数量分配增益，再分别应用每件乐器的音量。速度变化时保留旋律的播放位置，音符尾音随节拍收短。
 - `src/melodies.js` 包含原创片段和公版主题的音符与节奏。固定旋律的音程设置调整伴奏。
 - `src/model.js` 包含参数默认值、评分维度和 CSV 序列化。
 - `src/main.jsx` 实现实验状态、评分和本地保存。记录使用当前浏览器的 localStorage，导出在浏览器内完成。
@@ -43,7 +43,7 @@ npm run dev
 
 ## 曲库中的小提琴录音
 
-《蓝色多瑙河》沿用原来的旋律条目；其他三个录音曲目也在「旋律基底」中选择。各片段均由原录音截取为 32 秒，保留原演奏速度。处理包括音量匹配、淡入淡出和转码。编辑后的音频依各自对应的授权发布。
+《蓝色多瑙河》沿用原来的旋律条目；其他三个录音曲目也在「换一段旋律」中选择。各片段均由原录音截取为 32 秒，保留原演奏速度。处理包括音量匹配、淡入淡出和转码。编辑后的音频依各自对应的授权发布。
 
 - 小约翰·施特劳斯《蓝色多瑙河》，European Archive 馆藏管弦乐录音。取自 00:00–00:32。[来源](https://commons.wikimedia.org/wiki/File:Strauss,_An_der_sch%C3%B6nen_blauen_Donau.ogg) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
 - 巴赫《咏叹调》BWV 156，Carrie Rehkopf，小提琴与钢琴。取自 00:00.8–00:32.8。[来源](https://commons.wikimedia.org/wiki/File:Violinist_CARRIE_REHKOPF-BACH_ARIOSO.ogg) · [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)
@@ -52,9 +52,9 @@ npm run dev
 
 ## 音色采样
 
-小提琴使用 Lawrence Fritts 在爱荷华大学 Electronic Music Studios 录制的弱奏拉弓样本。其 [Musical Instrument Samples](https://theremin.music.uiowa.edu/MIS.html) 允许不受限制地使用这些录音。本站从[小提琴原始录音](https://theremin.music.uiowa.edu/MISviolin.html)中截取了 11 个音高，并做了校音、音量匹配和柔化处理。
+钢琴、小提琴、长笛、单簧管、大提琴、竖琴、木吉他和木琴的 93 个音高样本均来自 [nbrosowsky/tonejs-instruments](https://github.com/nbrosowsky/tonejs-instruments/tree/622c2f1c32c8cfce4158ddc3eb26e518ddef37e5)，该项目以 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) 发布其采样库。按该项目的[来源说明](https://github.com/nbrosowsky/tonejs-instruments/blob/622c2f1c32c8cfce4158ddc3eb26e518ddef37e5/sample-source-info.txt)，钢琴、小提琴、长笛、竖琴和木琴来自 Versilian Studios 的 VSCO 2 Community Edition，木吉他来自爱荷华大学 Musical Instrument Samples，大提琴来自 Freesound 上 flcellogrl 的 [Real Cello Notes](https://freesound.org/people/flcellogrl/packs/12408/)（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）。
 
-长笛、单簧管和木吉他录音源自 [nbrosowsky/tonejs-instruments](https://github.com/nbrosowsky/tonejs-instruments/tree/622c2f1c32c8cfce4158ddc3eb26e518ddef37e5)，采样按 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) 使用。该项目的[来源说明](https://github.com/nbrosowsky/tonejs-instruments/blob/622c2f1c32c8cfce4158ddc3eb26e518ddef37e5/sample-source-info.txt)标注长笛来自 VSCO 2，木吉他来自爱荷华大学 Musical Instrument Samples。本站选择了部分音高并做了截取、音量匹配、转码和播放时的音高调整。
+本站选取了部分音高，做了音量匹配、截取、单声道转码和播放时的音高调整。原来的马林巴由该库收录的木琴替代，旧记录仍显示原乐器名称。
 
 ## GitHub Pages
 

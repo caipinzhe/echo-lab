@@ -12,18 +12,10 @@ const LOOKAHEAD = 0.085
 const SCHEDULE_LEAD = 0.012
 const NOTE_OVERLAP = { lead: 0.024, bass: 0.014 }
 
-const spectra = {
-  piano: { partials: [0.62, 0.21, 0.10, 0.045, 0.025], attack: 0.02, sustain: 0.23, tail: 0.42 },
-  violin: { partials: [0.40, 0.24, 0.15, 0.09, 0.05, 0.035, 0.025], attack: 0.12, sustain: 0.58, tail: 0.27 },
-  flute: { partials: [0.84, 0.11, 0.035, 0.015], attack: 0.09, sustain: 0.64, tail: 0.22 },
-  clarinet: { partials: [0.72, 0.035, 0.17, 0.02, 0.055], attack: 0.075, sustain: 0.62, tail: 0.23 },
-  cello: { partials: [0.50, 0.28, 0.12, 0.035, 0.025], attack: 0.17, sustain: 0.66, tail: 0.32 },
-  harp: { partials: [0.79, 0.06, 0.085, 0.015, 0.02], attack: 0.026, sustain: 0.29, tail: 0.52 },
-  guitar: { partials: [0.58, 0.25, 0.07, 0.045, 0.025], attack: 0.013, sustain: 0.16, tail: 0.25 },
-  marimba: { partials: [0.78, 0.035, 0, 0.14, 0, 0, 0, 0, 0.02], attack: 0.015, sustain: 0.09, tail: 0.17 },
-}
-
 export class SoundEngine {
+  sampleBuffers = new Map()
+  sampleLoads = new Map()
+
   async unlock(source, config) {
     if (!this.context) {
       const AudioContext = window.AudioContext || window.webkitAudioContext
@@ -38,22 +30,24 @@ export class SoundEngine {
       this.toneOut = this.context.createGain()
       this.toneOut.gain.value = 0
       this.toneOut.connect(this.context.destination)
-      this.waves = Object.fromEntries(Object.entries(spectra).map(([key, instrument]) => [
-        key,
-        this.context.createPeriodicWave(
-          new Float32Array(instrument.partials.length + 1),
-          new Float32Array([0, ...instrument.partials]),
-          { disableNormalization: true },
-        ),
-      ]))
     }
     if (this.context.state !== 'running') await this.context.resume()
     if (source === 'music' && config?.mode === 'recording') {
       await this.loadRecording(config.recording)
-    } else if (source === 'music' && this.context.decodeAudioData) {
-      this.sampleLoad ??= decodeSamples(this.context).then(banks => { this.sampleBuffers = banks })
-      await this.sampleLoad
+    } else if (source === 'music') {
+      await Promise.all(instrumentList(config.instrument).map(instrument => this.loadSamples(instrument)))
     }
+  }
+
+  async loadSamples(instrument) {
+    if (this.sampleBuffers.has(instrument)) return
+    if (!this.sampleLoads.has(instrument)) {
+      const load = decodeSamples(this.context, instrument)
+        .then(bank => this.sampleBuffers.set(instrument, bank))
+        .finally(() => this.sampleLoads.delete(instrument))
+      this.sampleLoads.set(instrument, load)
+    }
+    await this.sampleLoads.get(instrument)
   }
 
   async loadRecording(key) {
@@ -218,9 +212,8 @@ export class SoundEngine {
           for (const instrument of selected) {
             const key = instrument + ':' + part
             const overlap = NOTE_OVERLAP[part]
-            const isSampled = this.sampleBuffers?.[instrument]
             // Shift the whole part together so octave changes never flatten the original contour.
-            const register = isSampled && this.lowestLead < sampleVoices[instrument].lowestMidi ? 12 : 0
+            const register = this.lowestLead < sampleVoices[instrument].lowestMidi ? 12 : 0
             for (const voice of run.voices.get(key) ?? []) this.releaseVoice(voice, run.next, overlap)
             const layer = run.layers.get(instrument).node
             run.voices.set(key, chord.map(note => this.note(layer, instrument, note, run.next, beat, register)))
@@ -237,36 +230,28 @@ export class SoundEngine {
 
   note(bus, instrument, note, time, beat, register) {
     const context = this.context
-    const samples = this.sampleBuffers?.[instrument]
-    const shape = samples ? sampleVoices[instrument] : spectra[instrument]
+    const samples = this.sampleBuffers.get(instrument)
+    const shape = sampleVoices[instrument]
     const midi = note.midi + register
     const span = note.span * beat
-    const legato = samples && instrument === 'violin' && note.part === 'lead'
+    const legato = instrument === 'violin' && note.part === 'lead'
     const duration = Math.min(span, note.duration * beat * (legato ? 1.16 : 1))
     const attack = Math.min(shape.attack, duration * 0.65)
     const end = time + Math.min(duration + shape.tail, span + NOTE_OVERLAP[note.part])
     const velocity = note.velocity
     const envelope = context.createGain()
-    let source
-
-    if (samples) {
-      const sample = samples.reduce((nearest, candidate) =>
-        Math.abs(candidate.midi - midi) < Math.abs(nearest.midi - midi) ? candidate : nearest,
-      )
-      source = context.createBufferSource()
-      source.buffer = sample.buffer
-      source.playbackRate.value = 2 ** ((midi - sample.midi) / 12)
-    } else {
-      source = context.createOscillator()
-      source.setPeriodicWave(this.waves[instrument])
-      source.frequency.value = 440 * 2 ** ((midi - 69) / 12)
-    }
+    const sample = samples.reduce((nearest, candidate) =>
+      Math.abs(candidate.midi - midi) < Math.abs(nearest.midi - midi) ? candidate : nearest,
+    )
+    const source = context.createBufferSource()
+    source.buffer = sample.buffer
+    source.playbackRate.value = 2 ** ((midi - sample.midi) / 12)
 
     const gain = envelope.gain
     const points = [
       [time, 0],
       [time + attack, velocity],
-      [time + duration, velocity * (shape.sustain ?? 1)],
+      [time + duration, velocity],
       [end, 0],
     ]
     gain.setValueAtTime(0, time)

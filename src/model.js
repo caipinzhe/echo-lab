@@ -9,7 +9,7 @@ export const instruments = {
   cello: '大提琴',
   harp: '竖琴',
   guitar: '木吉他',
-  marimba: '马林巴',
+  xylophone: '木琴',
 }
 
 export const intervals = {
@@ -18,17 +18,7 @@ export const intervals = {
   dissonant: '不协和',
 }
 
-export const intervalNotes = {
-  consonant: '纯五度、大三度与八度',
-  mixed: '纯四度、小三度与大二度',
-  dissonant: '小二度、三全音与小七度',
-}
-
-export const accompanimentNotes = {
-  consonant: '伴奏纯五度',
-  mixed: '伴奏纯四度',
-  dissonant: '伴奏三全音',
-}
+export const harmonies = { consonant: '和声一', mixed: '和声二', dissonant: '和声三' }
 
 export const melodyOptions = Object.fromEntries([
   ...Object.entries(melodies).map(([key, melody]) => [key, melody.title]),
@@ -56,15 +46,25 @@ export const factors = {
   melody: '旋律基底',
 }
 
-export const recordedMelodyFactors = { melody: factors.melody, volume: factors.volume }
+export const patientFactors = {
+  volume: '声音大小', interval: '和声', instrument: '乐器',
+  instrumentVolume: '一种乐器的声音大小', bpm: '速度', melody: '旋律',
+}
+export const recordedMelodyFactors = { melody: patientFactors.melody, volume: patientFactors.volume }
+
+export const soundChoices = { A: '第一段', B: '第二段', both: '两段都可以', neither: '两段都不选' }
+export const listeningContexts = {
+  rest: '休息时', sleep: '睡前', focus: '工作或学习时', other: '其他时候', unsure: '还没想好',
+}
+export const nonNumericScores = { unsure: '说不清', notApplicable: '不适用' }
 
 export const metrics = [
-  { key: 'comfort', label: '舒适度', low: '很不舒适', high: '很舒适' },
-  { key: 'attention', label: '注意力吸引程度', low: '很弱', high: '很强' },
-  { key: 'tinnitus', label: '耳鸣感知强度', low: '很轻微', high: '很强烈' },
+  { key: 'comfort', label: '听这段声音时，你觉得舒服吗？', short: '听着舒服吗', low: '很不舒服', high: '很舒服' },
+  { key: 'attention', label: '这段声音有多吸引你的注意？', short: '有多吸引注意', low: '几乎没留意', high: '很难忽略' },
+  { key: 'tinnitus', label: '刚才听的时候，你感觉耳鸣有多明显？', short: '耳鸣有多明显', low: '几乎没感觉', high: '非常明显', extras: nonNumericScores },
 ]
 
-export const timbreVersion = 3
+export const timbreVersion = 4
 
 export function instrumentList(value) {
   return Array.isArray(value) ? value : [value]
@@ -93,12 +93,25 @@ export function hasMusicVolume(music) {
 
 export function formatInstrumentVolumes(music) {
   return instrumentList(music.instrument)
-    .map(instrument => `${instruments[instrument]} ${instrumentVolume(music, instrument)}%`)
+    .map(instrument => `${instrumentName(instrument)} ${instrumentVolume(music, instrument)}%`)
     .join(' + ')
 }
 
 export function factorName(factor, volumeInstrument) {
-  return factor === 'instrumentVolume' ? instruments[volumeInstrument] + '音量' : (factors[factor] ?? (factor === 'recording' ? '实录片段' : factor))
+  return factor === 'instrumentVolume' ? instrumentName(volumeInstrument) + '音量' : (factors[factor] ?? (factor === 'recording' ? '实录片段' : factor))
+}
+
+export function patientFactorName(factor, volumeInstrument) {
+  if (factor === 'instrumentVolume') return instrumentName(volumeInstrument) + '的声音大小'
+  return patientFactors[factor] ?? '旋律'
+}
+
+function instrumentName(instrument) {
+  return instruments[instrument] ?? (instrument === 'marimba' ? '马林巴' : instrument)
+}
+
+export function displayScore(value) {
+  return nonNumericScores[value] ?? value ?? '—'
 }
 
 export function factorValue(music, factor, volumeInstrument) {
@@ -121,7 +134,7 @@ export function sameFactor(key, left, right) {
 export function formatFactor(key, value) {
   if (key === 'volume' || key === 'instrumentVolume') return `${value}%`
   if (key === 'bpm') return `${value} BPM`
-  if (key === 'instrument') return instrumentList(value).map(instrument => instruments[instrument]).join(' + ')
+  if (key === 'instrument') return instrumentList(value).map(instrumentName).join(' + ')
   if (key === 'melody') return melodyOptions[value] ?? melodyOptions[defaultMelody]
   return factorOptions[key][value]
 }
@@ -155,6 +168,7 @@ const csvHeader = [
   '音乐音量（上限百分比）', '音程关系', '乐器音色', '速度（BPM）',
   '模拟音启用', '模拟音频率（Hz）', '模拟音音量（上限百分比）',
   '舒适度', '注意力吸引程度', '耳鸣感知强度', '旋律基底', '音色版本', '分轨音量', '音乐来源', '实录片段', '实录演奏者',
+  '我选了哪段', '我想在什么时候用',
 ]
 
 function csvCell(value) {
@@ -173,13 +187,15 @@ export function recordsToCsv(records) {
         recording ? '' : formatFactor('instrument', music.instrument),
         recording ? '' : music.bpm,
         record.tone.enabled ? '是' : '否', record.tone.frequency, record.tone.volume,
-        ...metrics.map(({ key: metric }) => scores[metric]),
+        ...metrics.map(({ key: metric }) => scores[metric] == null ? '' : displayScore(scores[metric])),
         recording ? recordingOptions[music.recording] : formatFactor('melody', music.melody),
         recording ? '' : record.timbreVersion ?? 1,
         recording ? '' : formatInstrumentVolumes(music),
         musicModes[recording ? 'recording' : 'synth'],
         recording ? recordingOptions[music.recording] : '',
         recording ? recordings[music.recording]?.performer : '',
+        soundChoices[record.preference?.sound],
+        listeningContexts[record.preference?.context],
       ]
     }),
   )
